@@ -34,6 +34,7 @@ export async function runSync(options: {
 
   const folder = normalizeFolder(settings.folder)
   const audioFolder = normalizeFolder(settings.audioFolder)
+  const taken = (path: string) => vault.exists(path)
   const notes = vault.notesById()
   const synced = new Set(settings.syncedIds)
   const counts = { created: 0, updated: 0, unchanged: 0, waiting: 0, skipped: 0 }
@@ -48,7 +49,7 @@ export async function runSync(options: {
         counts.skipped++
         break
       case "create": {
-        const path = freePath(folder, noteFileName(memo, timeZone), (p) => vault.exists(p))
+        const path = freePath(folder, noteFileName(memo, timeZone), taken)
         const note = renderNote(memo, { timeZone, audioPath: await audioFor(memo, splitPath(path).name) })
         await vault.ensureFolder(folder)
         await vault.write(path, note)
@@ -78,7 +79,7 @@ export async function runSync(options: {
     const titled = noteFileName(memo, timeZone)
     if (name !== noteFileName({ ...memo, title: null }, timeZone) || titled === name) return path
 
-    const renamed = freePath(noteFolder, titled, (p) => vault.exists(p))
+    const renamed = freePath(noteFolder, titled, taken)
     await vault.rename(path, renamed)
     const audio = audioPathFor(audioFolder, name)
     if (vault.exists(audio)) await vault.rename(audio, audioPathFor(audioFolder, splitPath(renamed).name))
