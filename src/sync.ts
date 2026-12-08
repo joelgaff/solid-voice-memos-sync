@@ -1,4 +1,4 @@
-import { fetchChanges, type Request } from "./api.ts"
+import { ApiError, fetchChanges, type Request } from "./api.ts"
 import { mergeNote, noteFileName, renderNote, type Memo } from "./note.ts"
 import { audioPathFor, freePath, normalizeFolder } from "./paths.ts"
 import { planMemo } from "./plan.ts"
@@ -80,6 +80,7 @@ export async function runSync(options: {
         url: `${server}/memos/${memo.id}/audio.json`,
         headers: { Authorization: `Bearer ${settings.token}`, Accept: "application/json" },
       })
+      if (response.status !== 200) throw new ApiError(response.status)
       const link = response.json as { url: string }
       await vault.ensureFolder(audioFolder)
       await vault.writeBinary(path, await download(link.url))

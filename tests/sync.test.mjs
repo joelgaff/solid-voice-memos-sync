@@ -102,3 +102,13 @@ test("a sync older than 30 days starts over, since purged memos drop out of the 
   await run(fakeVault(), recent, settings({ syncedAt: "2026-12-08T17:00:00Z" }))
   assert.match(recent.calls[0].url, /updated_since=/)
 })
+
+test("a refused audio link stops the sync with the server's answer, and saves nothing broken", async () => {
+  const vault = fakeVault()
+  const srv = server([memo()])
+  const request = async (options) => options.url.endsWith("/audio.json") ? { status: 401, json: null } : srv.request(options)
+
+  await assert.rejects(runSync({ settings: settings({ downloadAudio: true }), vault, request, download: srv.download, timeZone: "UTC", now: NOW }),
+    (error) => error.signedOut === true)
+  assert.equal(vault.store.size, 0)
+})
