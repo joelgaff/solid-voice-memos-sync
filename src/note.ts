@@ -88,23 +88,23 @@ export function mergeNote(existing: string, fresh: string): string {
   return mergeFrontmatter(merged, frontmatterFields(fresh))
 }
 
+const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/
+
+function frontmatterLines(note: string): string[] | null {
+  return note.match(FRONTMATTER)?.[1].split("\n") ?? null
+}
+
 function frontmatterFields(note: string): [string, string][] {
-  const match = note.match(/^---\n([\s\S]*?)\n---\n/)
-  if (!match) return []
-  return match[1].split("\n").map((line) => {
-    const i = line.indexOf(":")
-    return [line.slice(0, i), line] as [string, string]
-  })
+  return (frontmatterLines(note) ?? []).map((line) => [line.slice(0, line.indexOf(":")), line])
 }
 
 function mergeFrontmatter(note: string, fields: [string, string][]): string {
-  const match = note.match(/^---\n([\s\S]*?)\n---\n/)
-  if (!match) return note
-  const lines = match[1].split("\n")
+  const lines = frontmatterLines(note)
+  if (!lines) return note
   for (const [key, line] of fields) {
     const i = lines.findIndex((l) => l.startsWith(`${key}:`))
     if (i >= 0) lines[i] = line
     else lines.push(line)
   }
-  return `---\n${lines.join("\n")}\n---\n` + note.slice(match[0].length)
+  return note.replace(FRONTMATTER, () => `---\n${lines.join("\n")}\n---\n`)
 }
