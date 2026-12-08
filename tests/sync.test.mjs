@@ -1,0 +1,104 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { runSync } from "../src/sync.ts"
+import { DEFAULT_SETTINGS } from "../src/settings.ts"
+import { renderNote } from "../src/note.ts"
+
+const NOW = new Date("2026-12-08T18:00:00Z")
+
+function memo(overrides = {}) {
+  return {
+    id: 14, client_uuid: "UUID-14", recorded_at: "2026-12-08T16:18:42Z", updated_at: "2026-12-08T16:21:05Z",
+    duration: 17, source: "watch", title: "Gift list", discarded_at: null,
+    transcript: { status: "completed", body: "Buy a guitar." }, web_url: "https://svm.test/memos/14",
+    audio_url: "https://svm.test/memos/14/audio", ...overrides,
+  }
+}
+
+function fakeVault(files = {}) {
+  const store = new Map(Object.entries(files))
+  return {
+    store,
+    writes: [],
+    notesById() {
+      const found = new Map()
+      for (const [path, text] of store) {
+        const id = typeof text === "string" && text.match(/^svm_id: (.+)$/m)?.[1]
+        if (id) found.set(id, path)
+      }
+      return found
+    },
+    exists: (path) => store.has(path),
+    read: async (path) => store.get(path),
+    async write(path, text) { this.writes.push(path); store.set(path, text) },
+    async writeBinary(path, data) { store.set(path, data) },
+    async ensureFolder() {},
+  }
+}
+
+function server(memos, audio = {}) {
+  const calls = []
+  const request = async ({ url, headers }) => {
+    calls.push({ url, headers })
+    if (url.endsWith("/audio.json")) return { status: 200, json: { url: "https://r2.test/signed", filename: "x.m4a" } }
+    return { status: 200, json: { memos, synced_at: "2026-12-08T18:00:00.000000Z", next: null } }
+  }
+  const download = async (url, headers) => { calls.push({ url, headers }); return audio[url] ?? new ArrayBuffer(4) }
+  return { request, download, calls }
+}
+
+const settings = (overrides = {}) => ({ ...DEFAULT_SETTINGS, token: "tok", serverOverride: "https://svm.test", ...overrides })
+const run = (vault, srv, s = settings()) => runSync({ settings: s, vault, request: srv.request, download: srv.download, timeZone: "America/Los_Angeles", now: NOW })
+
+test("new memos become notes in the folder, and the sync remembers where it got to", async () => {
+  const vault = fakeVault()
+  const result = await run(vault, server([memo()]))
+
+  assert.match(vault.store.get("Solid Voice Memos/2026-12-08 Gift list.md"), /Buy a guitar\./)
+  assert.equal(result.syncedAt, "2026-12-08T18:00:00.000000Z")
+  assert.deepEqual(result.syncedIds, ["UUID-14"])
+  assert.equal(result.counts.created, 1)
+})
+
+test("a note the Beelink sync wrote is adopted wherever it lives, not duplicated", async () => {
+  const old = renderNote(memo({ title: "Old title" }), { timeZone: "America/Los_Angeles" })
+  const vault = fakeVault({ "voice/solid-voice-memos/2026-12-08 Old title.md": old })
+
+  await run(vault, server([memo()]))
+
+  assert.equal(vault.store.size, 1)
+  assert.match(vault.store.get("voice/solid-voice-memos/2026-12-08 Old title.md"), /^# Gift list$/m)
+})
+
+test("a note the user deleted isn't brought back", async () => {
+  const vault = fakeVault()
+  await run(vault, server([memo()]), settings({ syncedIds: ["UUID-14"] }))
+  assert.equal(vault.store.size, 0)
+})
+
+test("a note that's already current isn't rewritten", async () => {
+  const vault = fakeVault({ "a.md": renderNote(memo(), { timeZone: "America/Los_Angeles" }) })
+  await run(vault, server([memo()]))
+  assert.deepEqual(vault.writes, [])
+})
+
+test("with audio download on, the audio is saved and embedded, fetched without the token", async () => {
+  const vault = fakeVault()
+  const srv = server([memo()])
+  await run(vault, srv, settings({ downloadAudio: true }))
+
+  assert.ok(vault.store.get("Solid Voice Memos/audio/2026-12-08 Gift list.m4a") instanceof ArrayBuffer)
+  assert.match(vault.store.get("Solid Voice Memos/2026-12-08 Gift list.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list\.m4a\]\]$/m)
+  const storage = srv.calls.find((c) => c.url === "https://r2.test/signed")
+  assert.equal(storage.headers?.Authorization, undefined)
+})
+
+test("a sync older than 30 days starts over, since purged memos drop out of the feed", async () => {
+  const srv = server([])
+  await run(fakeVault(), srv, settings({ syncedAt: "2026-11-01T00:00:00Z" }))
+  assert.equal(srv.calls[0].url, "https://svm.test/memos.json")
+
+  const recent = server([])
+  await run(fakeVault(), recent, settings({ syncedAt: "2026-12-08T17:00:00Z" }))
+  assert.match(recent.calls[0].url, /updated_since=/)
+})
