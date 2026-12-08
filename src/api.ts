@@ -1,0 +1,44 @@
+import type { Memo } from "./note.ts"
+
+// The HTTP call is passed in: Obsidian's requestUrl in the plugin, a fake in tests.
+export type Request = (options: { url: string; headers: Record<string, string> }) => Promise<{ status: number; json: unknown }>
+
+interface Page {
+  memos: Memo[]
+  synced_at: string
+  next: { updated_since: string; after_id: number; limit: number } | null
+}
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(status === 401 ? "Solid Voice Memos signed this vault out. Connect again." : `Solid Voice Memos answered ${status}`)
+    this.status = status
+  }
+
+  get signedOut(): boolean {
+    return this.status === 401
+  }
+}
+
+export async function fetchChanges(options: { server: string; token: string; since: string | null; request: Request }) {
+  const memos: Memo[] = []
+  let syncedAt: string | null = null
+  let query: Record<string, string> = options.since ? { updated_since: options.since } : {}
+
+  for (;;) {
+    const params = new URLSearchParams(query).toString()
+    const response = await options.request({
+      url: `${options.server.replace(/\/+$/, "")}/memos.json${params ? `?${params}` : ""}`,
+      headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json" },
+    })
+    if (response.status !== 200) throw new ApiError(response.status)
+
+    const page = response.json as Page
+    syncedAt ??= page.synced_at
+    memos.push(...page.memos)
+    if (!page.next) return { memos, syncedAt }
+    query = { updated_since: page.next.updated_since, after_id: String(page.next.after_id), limit: String(page.next.limit) }
+  }
+}
