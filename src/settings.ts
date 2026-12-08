@@ -1,9 +1,13 @@
 export const DEFAULT_SERVER = "https://solidvoicememos.com"
 
+// Whose audio is saved in the vault: none, memos uploaded since audioSince, or all.
+export type AudioChoice = "off" | "new" | "all"
+
 export interface Settings {
   token: string
   folder: string
-  downloadAudio: boolean
+  audio: AudioChoice
+  audioSince: string | null
   audioFolder: string
   intervalMinutes: number
   // Temporary, for development against the staging server. Removed before release.
@@ -17,7 +21,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   token: "",
   folder: "Solid Voice Memos",
-  downloadAudio: false,
+  audio: "off",
+  audioSince: null,
   audioFolder: "Solid Voice Memos/audio",
   intervalMinutes: 15,
   serverOverride: "",
@@ -41,9 +46,11 @@ export function acceptConnection(params: Record<string, string | undefined>, pen
   return params.token
 }
 
-// A normal sync only sees memos changed since the last one, so a change of
-// choice starts a full sync: past memos get their audio too, or go back to links.
-export function withAudioDownload(settings: Settings, on: boolean): Settings {
-  if (settings.downloadAudio === on) return settings
-  return { ...settings, downloadAudio: on, syncedAt: null }
+// A normal sync only sees memos changed since the last one, so a choice that
+// reaches back (all memos, or none) starts a full sync. "New memos only" needs
+// no full sync: it counts from now.
+export function withAudio(settings: Settings, choice: AudioChoice, now: Date): Settings {
+  if (settings.audio === choice) return settings
+  if (choice === "new") return { ...settings, audio: choice, audioSince: now.toISOString() }
+  return { ...settings, audio: choice, audioSince: null, syncedAt: null }
 }

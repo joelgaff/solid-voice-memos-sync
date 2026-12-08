@@ -1,11 +1,11 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { DEFAULT_SETTINGS, serverFor, connectUrl, acceptConnection, withAudioDownload } from "../src/settings.ts"
+import { DEFAULT_SETTINGS, serverFor, connectUrl, acceptConnection, withAudio } from "../src/settings.ts"
 
 test("the defaults match the plan", () => {
   assert.equal(DEFAULT_SETTINGS.folder, "Solid Voice Memos")
   assert.equal(DEFAULT_SETTINGS.audioFolder, "Solid Voice Memos/audio")
-  assert.equal(DEFAULT_SETTINGS.downloadAudio, false)
+  assert.equal(DEFAULT_SETTINGS.audio, "off")
   assert.equal(DEFAULT_SETTINGS.intervalMinutes, 15)
 })
 
@@ -26,11 +26,30 @@ test("a connection is accepted only with the state this vault sent", () => {
   assert.equal(acceptConnection({ state: "abc123" }, "abc123"), null)
 })
 
-test("turning audio download on or off makes the next sync a full one, so past memos follow the choice too", () => {
-  const before = { ...DEFAULT_SETTINGS, syncedAt: "2026-12-08T17:00:00Z" }
-  const on = withAudioDownload(before, true)
-  assert.equal(on.downloadAudio, true)
-  assert.equal(on.syncedAt, null)
-  assert.equal(withAudioDownload(on, false).downloadAudio, false)
-  assert.equal(withAudioDownload(before, false).syncedAt, "2026-12-08T17:00:00Z", "no change, no full sync")
+const NOW = new Date("2026-12-08T18:00:00Z")
+const synced = { ...DEFAULT_SETTINGS, syncedAt: "2026-12-08T17:00:00Z" }
+
+test("new memos only: audio starts from this moment, with no full sync", () => {
+  const next = withAudio(synced, "new", NOW)
+  assert.equal(next.audio, "new")
+  assert.equal(next.audioSince, "2026-12-08T18:00:00.000Z")
+  assert.equal(next.syncedAt, "2026-12-08T17:00:00Z")
+})
+
+test("all memos: a full sync fetches the past memos' audio", () => {
+  const next = withAudio(withAudio(synced, "new", NOW), "all", NOW)
+  assert.equal(next.audio, "all")
+  assert.equal(next.audioSince, null)
+  assert.equal(next.syncedAt, null)
+})
+
+test("don't download: a full sync turns the notes back into links", () => {
+  const next = withAudio({ ...synced, audio: "all" }, "off", NOW)
+  assert.equal(next.audio, "off")
+  assert.equal(next.syncedAt, null)
+})
+
+test("choosing the same option again changes nothing", () => {
+  const current = withAudio(synced, "new", NOW)
+  assert.equal(withAudio(current, "new", new Date("2027-01-01T00:00:00Z")), current)
 })

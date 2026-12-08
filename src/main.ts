@@ -1,7 +1,7 @@
 import { App, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, normalizePath, requestUrl, requireApiVersion, type SettingDefinitionItem } from "obsidian"
 import type { Request } from "./api.ts"
 import { ApiError } from "./api.ts"
-import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudioDownload, type Settings } from "./settings.ts"
+import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudio, type AudioChoice, type Settings } from "./settings.ts"
 import { runSync, type Download, type VaultPort } from "./sync.ts"
 
 const PROTOCOL = "solid-voice-memos-sync"
@@ -179,10 +179,11 @@ function deviceName(app: App): string {
 
 const TEXT = {
   folder: "Where memo notes go. Notes you move elsewhere keep syncing.",
-  downloadAudio: "Save each memo's audio in the vault and play it in the note, past memos included. Off: notes link to the memo on Solid Voice Memos, and audio already saved stays in the vault.",
+  audio: "Save audio in the vault and play it in the note. Otherwise the note links to the memo on Solid Voice Memos. Audio already saved stays in the vault.",
   interval: "While Obsidian is open. It also syncs when Obsidian starts.",
   server: "Leave empty unless you were given another address.",
 }
+const AUDIO_CHOICES: Record<AudioChoice, string> = { off: "Don't download", new: "New memos only", all: "All memos, past ones too" }
 const INTERVALS = { "5": "5 minutes", "15": "15 minutes", "30": "30 minutes", "60": "Hour" }
 
 function accountDesc(settings: Settings): string {
@@ -205,9 +206,9 @@ class SettingsTab extends PluginSettingTab {
     return [
       { name: "Account", desc: accountDesc(settings), render: (setting) => this.accountButtons(setting, () => this.refresh()) },
       { name: "Folder", desc: TEXT.folder, control: { type: "folder", key: "folder", placeholder: DEFAULT_SETTINGS.folder } },
-      { name: "Download audio", desc: TEXT.downloadAudio, control: { type: "toggle", key: "downloadAudio" } },
+      { name: "Download audio", desc: TEXT.audio, control: { type: "dropdown", key: "audio", options: AUDIO_CHOICES } },
       {
-        name: "Audio folder", visible: () => this.plugin.settings.downloadAudio,
+        name: "Audio folder", visible: () => this.plugin.settings.audio !== "off",
         control: { type: "folder", key: "audioFolder", placeholder: DEFAULT_SETTINGS.audioFolder },
       },
       { name: "Sync every", desc: TEXT.interval, control: { type: "dropdown", key: "intervalMinutes", options: INTERVALS } },
@@ -225,7 +226,7 @@ class SettingsTab extends PluginSettingTab {
 
   async setControlValue(key: string, value: unknown): Promise<void> {
     await this.apply(key, value)
-    if (key === "downloadAudio") this.refresh()
+    if (key === "audio") this.refresh()
   }
 
   private refresh() {
@@ -237,13 +238,13 @@ class SettingsTab extends PluginSettingTab {
     const settings = this.plugin.settings
     if (key === "folder") settings.folder = String(value).trim() || DEFAULT_SETTINGS.folder
     if (key === "audioFolder") settings.audioFolder = String(value).trim() || DEFAULT_SETTINGS.audioFolder
-    if (key === "downloadAudio") this.plugin.settings = withAudioDownload(settings, value === true)
+    if (key === "audio" && String(value) in AUDIO_CHOICES) this.plugin.settings = withAudio(settings, value as AudioChoice, new Date())
     if (key === "serverOverride") settings.serverOverride = String(value).trim()
     if (key === "intervalMinutes") settings.intervalMinutes = Number(value) || DEFAULT_SETTINGS.intervalMinutes
     await this.plugin.save()
     if (key === "intervalMinutes") this.plugin.schedule()
-    // Brings past memos along now, rather than at the next timed sync.
-    if (key === "downloadAudio" && this.plugin.settings.token) void this.plugin.sync(true)
+    // Applies the choice now, rather than at the next timed sync.
+    if (key === "audio" && this.plugin.settings.token) void this.plugin.sync(true)
   }
 
   private accountButtons(setting: Setting, refresh: () => void) {
@@ -268,13 +269,13 @@ class SettingsTab extends PluginSettingTab {
     new Setting(containerEl).setName("Folder").setDesc(TEXT.folder)
       .addText((text) => text.setPlaceholder(DEFAULT_SETTINGS.folder).setValue(settings.folder)
         .onChange((value) => void this.apply("folder", value)))
-    new Setting(containerEl).setName("Download audio").setDesc(TEXT.downloadAudio)
-      .addToggle((toggle) => toggle.setValue(settings.downloadAudio)
+    new Setting(containerEl).setName("Download audio").setDesc(TEXT.audio)
+      .addDropdown((dropdown) => dropdown.addOptions(AUDIO_CHOICES).setValue(settings.audio)
         .onChange(async (value) => {
-          await this.apply("downloadAudio", value)
+          await this.apply("audio", value)
           this.display()
         }))
-    if (settings.downloadAudio) {
+    if (settings.audio !== "off") {
       new Setting(containerEl).setName("Audio folder")
         .addText((text) => text.setPlaceholder(DEFAULT_SETTINGS.audioFolder).setValue(settings.audioFolder)
           .onChange((value) => void this.apply("audioFolder", value)))

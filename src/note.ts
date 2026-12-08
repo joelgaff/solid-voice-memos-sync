@@ -17,6 +17,7 @@ export interface Memo {
   id: number
   client_uuid: string
   recorded_at: string
+  created_at: string
   updated_at: string
   duration: number
   source: string

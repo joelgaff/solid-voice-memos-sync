@@ -69,22 +69,24 @@ export async function runSync(options: {
 
   return { counts, syncedAt: changes.syncedAt, syncedIds: [...synced] }
 
-  // With audio download on, the audio sits next to its note's name in the
-  // audio folder. The server hands out a short-lived storage link, fetched
-  // without the token, which is only for the server.
+  // Audio already in the vault always stays in its note. Otherwise it's
+  // fetched if the choice covers the memo: all memos, or those uploaded since
+  // "new memos only" was chosen. The server hands out a short-lived storage
+  // link, fetched without the token, which is only for the server.
   async function audioFor(memo: Memo, noteName: string): Promise<string | undefined> {
-    if (!settings.downloadAudio) return undefined
+    if (settings.audio === "off") return undefined
     const path = audioPathFor(audioFolder, noteName)
-    if (!vault.exists(path)) {
-      const response = await request({
-        url: `${server}/memos/${memo.id}/audio.json`,
-        headers: { Authorization: `Bearer ${settings.token}`, Accept: "application/json" },
-      })
-      if (response.status !== 200) throw new ApiError(response.status)
-      const link = response.json as { url: string }
-      await vault.ensureFolder(audioFolder)
-      await vault.writeBinary(path, await download(link.url))
-    }
+    if (vault.exists(path)) return path
+    if (settings.audio === "new" && Date.parse(memo.created_at) < Date.parse(settings.audioSince ?? "")) return undefined
+
+    const response = await request({
+      url: `${server}/memos/${memo.id}/audio.json`,
+      headers: { Authorization: `Bearer ${settings.token}`, Accept: "application/json" },
+    })
+    if (response.status !== 200) throw new ApiError(response.status)
+    const link = response.json as { url: string }
+    await vault.ensureFolder(audioFolder)
+    await vault.writeBinary(path, await download(link.url))
     return path
   }
 }

@@ -9,7 +9,7 @@ const NOW = new Date("2026-12-08T18:00:00Z")
 function memo(overrides = {}) {
   return {
     id: 14, client_uuid: "UUID-14", recorded_at: "2026-12-08T16:18:42Z", updated_at: "2026-12-08T16:21:05Z",
-    duration: 17, source: "watch", title: "Gift list", discarded_at: null,
+    created_at: "2026-12-08T16:20:00Z", duration: 17, source: "watch", title: "Gift list", discarded_at: null,
     transcript: { status: "completed", body: "Buy a guitar." }, web_url: "https://svm.test/memos/14",
     audio_url: "https://svm.test/memos/14/audio", ...overrides,
   }
@@ -85,7 +85,7 @@ test("a note that's already current isn't rewritten", async () => {
 test("with audio download on, the audio is saved and embedded, fetched without the token", async () => {
   const vault = fakeVault()
   const srv = server([memo()])
-  await run(vault, srv, settings({ downloadAudio: true }))
+  await run(vault, srv, settings({ audio: "all" }))
 
   assert.ok(vault.store.get("Solid Voice Memos/audio/2026-12-08 Gift list.m4a") instanceof ArrayBuffer)
   assert.match(vault.store.get("Solid Voice Memos/2026-12-08 Gift list.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list\.m4a\]\]$/m)
@@ -95,10 +95,31 @@ test("with audio download on, the audio is saved and embedded, fetched without t
 
 test("a past memo's note gets its audio once download is on", async () => {
   const vault = fakeVault({ "voice/2026-12-08 Gift list.md": renderNote(memo(), { timeZone: "America/Los_Angeles" }) })
-  await run(vault, server([memo()]), settings({ downloadAudio: true, syncedIds: ["UUID-14"] }))
+  await run(vault, server([memo()]), settings({ audio: "all", syncedIds: ["UUID-14"] }))
 
   assert.ok(vault.store.get("Solid Voice Memos/audio/2026-12-08 Gift list.m4a") instanceof ArrayBuffer)
   assert.match(vault.store.get("voice/2026-12-08 Gift list.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list\.m4a\]\]$/m)
+})
+
+test("new memos only: a memo uploaded before the choice keeps its link, even in a full sync", async () => {
+  const before = memo({ id: 13, client_uuid: "UUID-13", title: "Old one", created_at: "2026-12-01T10:00:00Z" })
+  const vault = fakeVault()
+  const srv = server([before, memo()])
+  await run(vault, srv, settings({ audio: "new", audioSince: "2026-12-05T00:00:00Z" }))
+
+  assert.match(vault.store.get("Solid Voice Memos/2026-12-08 Old one.md"), /\[Listen\]\(https:\/\/svm\.test\/memos\/14\)/)
+  assert.equal(vault.store.has("Solid Voice Memos/audio/2026-12-08 Old one.m4a"), false)
+  assert.ok(vault.store.get("Solid Voice Memos/audio/2026-12-08 Gift list.m4a") instanceof ArrayBuffer)
+  assert.equal(srv.calls.filter((c) => c.url.endsWith("/audio.json")).length, 1)
+})
+
+test("audio already in the vault stays in its note, even for a memo before the choice", async () => {
+  const vault = fakeVault({ "Solid Voice Memos/audio/2026-12-08 Gift list.m4a": new ArrayBuffer(4) })
+  const srv = server([memo()])
+  await run(vault, srv, settings({ audio: "new", audioSince: "2026-12-09T00:00:00Z" }))
+
+  assert.match(vault.store.get("Solid Voice Memos/2026-12-08 Gift list.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list\.m4a\]\]$/m)
+  assert.equal(srv.calls.filter((c) => c.url.endsWith("/audio.json")).length, 0)
 })
 
 test("a sync older than 30 days starts over, since purged memos drop out of the feed", async () => {
@@ -116,7 +137,7 @@ test("a refused audio link stops the sync with the server's answer, and saves no
   const srv = server([memo()])
   const request = async (options) => options.url.endsWith("/audio.json") ? { status: 401, json: null } : srv.request(options)
 
-  await assert.rejects(runSync({ settings: settings({ downloadAudio: true }), vault, request, download: srv.download, timeZone: "UTC", now: NOW }),
+  await assert.rejects(runSync({ settings: settings({ audio: "all" }), vault, request, download: srv.download, timeZone: "UTC", now: NOW }),
     (error) => error.signedOut === true)
   assert.equal(vault.store.size, 0)
 })
