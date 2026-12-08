@@ -148,10 +148,14 @@ class ObsidianVault implements VaultPort {
     this.app = app
   }
 
-  notesById(): Map<string, string> {
+  // Obsidian indexes notes in the background, so a note made moments ago, or
+  // any note while Obsidian is still starting, may not be indexed yet. Those
+  // are read directly: a note missed here would count as deleted by the user.
+  async notesById(): Promise<Map<string, string>> {
     const found = new Map<string, string>()
     for (const file of this.app.vault.getMarkdownFiles()) {
-      const id: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.svm_id
+      const cache = this.app.metadataCache.getFileCache(file)
+      const id: unknown = cache ? cache.frontmatter?.svm_id : idInText(await this.app.vault.cachedRead(file))
       if (typeof id === "string" && id) found.set(id, file.path)
     }
     return found
@@ -190,6 +194,10 @@ class ObsidianVault implements VaultPort {
     if (!(file instanceof TFile)) throw new Error(`${path} isn't a file`)
     return file
   }
+}
+
+function idInText(text: string): string | undefined {
+  return /^---\n[\s\S]*?^svm_id: *(\S+)[\s\S]*?^---$/m.exec(text)?.[1]
 }
 
 const obsidianRequest: Request = async ({ url, method, headers }) => {

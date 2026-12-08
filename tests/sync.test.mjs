@@ -20,7 +20,7 @@ function fakeVault(files = {}) {
   return {
     store,
     writes: [],
-    notesById() {
+    async notesById() {
       const found = new Map()
       for (const [path, text] of store) {
         const id = typeof text === "string" && text.match(/^svm_id: (.+)$/m)?.[1]

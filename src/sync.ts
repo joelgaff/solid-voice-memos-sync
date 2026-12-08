@@ -8,7 +8,7 @@ const FULL_RESYNC_AFTER_MS = 30 * 24 * 60 * 60 * 1000
 
 // The vault as the sync sees it: Obsidian's Vault in the plugin, a Map in tests.
 export interface VaultPort {
-  notesById(): Map<string, string>
+  notesById(): Promise<Map<string, string>>
   exists(path: string): boolean
   read(path: string): Promise<string>
   write(path: string, text: string): Promise<void>
@@ -35,7 +35,7 @@ export async function runSync(options: {
   const folder = normalizeFolder(settings.folder)
   const audioFolder = normalizeFolder(settings.audioFolder)
   const taken = (path: string) => vault.exists(path)
-  const notes = vault.notesById()
+  const notes = await vault.notesById()
   const synced = new Set(settings.syncedIds)
   const counts = { created: 0, updated: 0, unchanged: 0, waiting: 0, skipped: 0 }
 
