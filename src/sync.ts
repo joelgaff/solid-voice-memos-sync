@@ -1,6 +1,6 @@
 import { audioLink, fetchChanges, type Connection, type Request } from "./api.ts"
 import { mergeNote, noteFileName, renderNote, type Memo } from "./note.ts"
-import { audioPathFor, freePath, normalizeFolder } from "./paths.ts"
+import { audioPathFor, freePath, normalizeFolder, splitPath } from "./paths.ts"
 import { planMemo } from "./plan.ts"
 import { serverFor, type Settings } from "./settings.ts"
 
@@ -57,20 +57,8 @@ export async function runSync(options: {
         break
       }
       case "update": {
-        let path = plan.path
-        let name = path.split("/").pop() ?? noteFileName(memo, timeZone)
-        // A note made before the memo had a title is renamed once, when the title arrives.
-        const untitled = noteFileName({ ...memo, title: null }, timeZone)
-        const titled = noteFileName(memo, timeZone)
-        if (name === untitled && titled !== untitled) {
-          const folderOfNote = path.slice(0, Math.max(0, path.lastIndexOf("/")))
-          const renamed = freePath(folderOfNote, titled, (p) => vault.exists(p))
-          await vault.rename(path, renamed)
-          const oldAudio = audioPathFor(audioFolder, name)
-          path = renamed
-          name = renamed.split("/").pop() ?? titled
-          if (vault.exists(oldAudio)) await vault.rename(oldAudio, audioPathFor(audioFolder, name))
-        }
+        const path = await retitle(memo, plan.path)
+        const { name } = splitPath(path)
         const current = await vault.read(path)
         const merged = mergeNote(current, renderNote(memo, { timeZone, audioPath: await audioFor(memo, name) }))
         if (merged !== current) await vault.write(path, merged)
@@ -82,6 +70,20 @@ export async function runSync(options: {
   }
 
   return { counts, syncedAt: changes.syncedAt, syncedIds: [...synced] }
+
+  // A note made before the memo had a title is renamed once, when the title
+  // arrives, along with its audio. A note the user renamed keeps its name.
+  async function retitle(memo: Memo, path: string): Promise<string> {
+    const { folder: noteFolder, name } = splitPath(path)
+    const titled = noteFileName(memo, timeZone)
+    if (name !== noteFileName({ ...memo, title: null }, timeZone) || titled === name) return path
+
+    const renamed = freePath(noteFolder, titled, (p) => vault.exists(p))
+    await vault.rename(path, renamed)
+    const audio = audioPathFor(audioFolder, name)
+    if (vault.exists(audio)) await vault.rename(audio, audioPathFor(audioFolder, splitPath(renamed).name))
+    return renamed
+  }
 
   // Audio already in the vault always stays in its note. Otherwise it's
   // fetched if the choice covers the memo: all memos, or those uploaded since

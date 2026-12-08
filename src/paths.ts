@@ -8,6 +8,11 @@ function join(folder: string, name: string): string {
   return folder ? `${folder}/${name}` : name
 }
 
+export function splitPath(path: string): { folder: string; name: string } {
+  const slash = path.lastIndexOf("/")
+  return { folder: slash < 0 ? "" : path.slice(0, slash), name: path.slice(slash + 1) }
+}
+
 export function audioPathFor(audioFolder: string, noteName: string): string {
   return join(audioFolder, noteName.replace(/\.md$/, ".m4a"))
 }
