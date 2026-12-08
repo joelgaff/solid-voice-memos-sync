@@ -41,7 +41,11 @@ export function renderNote(memo: Memo, options: { timeZone: string; audioPath?: 
   const updated = localParts(memo.updated_at, options.timeZone)
   const time = `${recorded.date} ${recorded.hour}:${recorded.minute}`
   const title = memo.title?.trim() || `Voice memo, ${time}`
-  const audio = options.audioPath ? `![[${options.audioPath}]]` : `[Listen](${memo.web_url})`
+  // The web link stays under downloaded audio for devices that don't have the file,
+  // such as phones whose vault sync leaves audio out.
+  const audio = options.audioPath
+    ? `![[${options.audioPath}]]\n[Open in Solid Voice Memos](${memo.web_url})`
+    : `[Listen](${memo.web_url})`
   return `---
 svm_id: ${memo.client_uuid}
 recorded_at: ${recorded.iso}

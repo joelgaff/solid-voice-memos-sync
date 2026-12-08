@@ -59,9 +59,9 @@ Christmas list items to buy.
 `)
 })
 
-test("renderNote embeds downloaded audio instead of linking to the web", () => {
+test("renderNote embeds downloaded audio, with the web link under it for devices without the file", () => {
   const note = renderNote(memo, { timeZone: "America/Los_Angeles", audioPath: "Solid Voice Memos/audio/2026-12-08 Christmas list.m4a" })
-  assert.match(note, /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Christmas list\.m4a\]\]$/m)
+  assert.match(note, /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Christmas list\.m4a\]\]\n\[Open in Solid Voice Memos\]\(https:\/\/solidvoicememos\.com\/memos\/14\)$/m)
   assert.doesNotMatch(note, /Listen/)
 })
 
