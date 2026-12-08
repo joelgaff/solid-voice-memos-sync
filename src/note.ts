@@ -32,11 +32,44 @@ export function noteFileName(memo: Memo, timeZone: string): string {
   return title ? `${local.date} ${title}.md` : `${local.date} ${local.hour}${local.minute} Voice memo.md`
 }
 
+export const BLOCK_START = "<!-- solid-voice-memos:start -->"
+export const BLOCK_END = "<!-- solid-voice-memos:end -->"
+
+export function renderNote(memo: Memo, options: { timeZone: string; audioPath?: string }): string {
+  const recorded = localParts(memo.recorded_at, options.timeZone)
+  const updated = localParts(memo.updated_at, options.timeZone)
+  const time = `${recorded.date} ${recorded.hour}:${recorded.minute}`
+  const title = memo.title?.trim() || `Voice memo, ${time}`
+  const audio = options.audioPath ? `![[${options.audioPath}]]` : `[Listen](${memo.web_url})`
+  return `---
+svm_id: ${memo.client_uuid}
+recorded_at: ${recorded.iso}
+updated_at: ${updated.iso}
+duration: ${formatDuration(memo.duration)}
+source: ${memo.source}
+---
+${BLOCK_START}
+# ${title}
+
+Date: ${time}
+
+## Transcript
+
+${(memo.transcript?.body ?? "").trim()}
+
+${audio}
+${BLOCK_END}
+`
+}
+
 function localParts(iso: string, timeZone: string) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
-      timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZoneName: "longOffset",
     }).formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
   )
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: parts.hour, minute: parts.minute }
+  const date = `${parts.year}-${parts.month}-${parts.day}`
+  const offset = parts.timeZoneName === "GMT" ? "+00:00" : parts.timeZoneName.replace("GMT", "")
+  return { date, hour: parts.hour, minute: parts.minute, iso: `${date}T${parts.hour}:${parts.minute}:${parts.second}${offset}` }
 }
