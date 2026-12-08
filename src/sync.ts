@@ -39,34 +39,42 @@ export async function runSync(options: {
 
   for (const memo of changes.memos) {
     const plan = planMemo(memo, { path: notes.get(memo.client_uuid) ?? null, synced: synced.has(memo.client_uuid) })
-    if (plan.action === "wait") counts.waiting++
-    if (plan.action === "skip") counts.skipped++
-    if (plan.action === "create") {
-      const name = noteFileName(memo, timeZone)
-      const audioPath = settings.downloadAudio ? await saveAudio(memo, audioPathFor(audioFolder, name)) : undefined
-      await vault.ensureFolder(folder)
-      await vault.write(freePath(folder, name, vault.exists), renderNote(memo, { timeZone, audioPath }))
-      counts.created++
-    }
-    if (plan.action === "update") {
-      const current = await vault.read(plan.path)
-      const name = plan.path.split("/").pop() ?? noteFileName(memo, timeZone)
-      const audioPath = settings.downloadAudio ? await saveAudio(memo, audioPathFor(audioFolder, name)) : undefined
-      const merged = mergeNote(current, renderNote(memo, { timeZone, audioPath }))
-      if (merged === current) counts.unchanged++
-      else {
-        await vault.write(plan.path, merged)
-        counts.updated++
+    switch (plan.action) {
+      case "wait":
+        counts.waiting++
+        break
+      case "skip":
+        counts.skipped++
+        break
+      case "create": {
+        const name = noteFileName(memo, timeZone)
+        const note = renderNote(memo, { timeZone, audioPath: await audioFor(memo, name) })
+        await vault.ensureFolder(folder)
+        await vault.write(freePath(folder, name, vault.exists), note)
+        synced.add(memo.client_uuid)
+        counts.created++
+        break
+      }
+      case "update": {
+        const name = plan.path.split("/").pop() ?? noteFileName(memo, timeZone)
+        const current = await vault.read(plan.path)
+        const merged = mergeNote(current, renderNote(memo, { timeZone, audioPath: await audioFor(memo, name) }))
+        if (merged !== current) await vault.write(plan.path, merged)
+        synced.add(memo.client_uuid)
+        counts[merged === current ? "unchanged" : "updated"]++
+        break
       }
     }
-    if (plan.action === "create" || plan.action === "update") synced.add(memo.client_uuid)
   }
 
   return { counts, syncedAt: changes.syncedAt, syncedIds: [...synced] }
 
-  // The server hands out a short-lived storage link; it's fetched without the
-  // token, which is only for the server.
-  async function saveAudio(memo: Memo, path: string): Promise<string> {
+  // With audio download on, the audio sits next to its note's name in the
+  // audio folder. The server hands out a short-lived storage link, fetched
+  // without the token, which is only for the server.
+  async function audioFor(memo: Memo, noteName: string): Promise<string | undefined> {
+    if (!settings.downloadAudio) return undefined
+    const path = audioPathFor(audioFolder, noteName)
     if (!vault.exists(path)) {
       const response = await request({
         url: `${server}/memos/${memo.id}/audio.json`,
