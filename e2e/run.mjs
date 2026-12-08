@@ -128,6 +128,7 @@ try {
   await page.evaluate((id) => { app.setting.open(); app.setting.openTabById(id) }, ID)
   await sleep(500)
   const settingsText = await page.$eval(".vertical-tab-content", (e) => e.textContent)
+  check("settings don't offer a server address", !settingsText.includes("Server address") && !(await page.evaluate((id) => app.setting.pluginTabs.find((t) => t.id === id).getSettingDefinitions().some((d) => JSON.stringify(d).includes("serverOverride")), ID)))
   check("settings show the account, this device's role and the audio choice", ["Connected. This device syncs", "Sync on this device", "New memos only"].every((t) => settingsText.includes(t)))
   await page.evaluate(() => app.setting.close())
 

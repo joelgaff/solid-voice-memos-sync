@@ -1,7 +1,7 @@
 import { App, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, normalizePath, requestUrl, requireApiVersion, type SettingDefinitionItem } from "obsidian"
 import type { Request } from "./api.ts"
 import { ApiError, revokeToken } from "./api.ts"
-import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudio, type AudioChoice, type Settings } from "./settings.ts"
+import { DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudio, type AudioChoice, type Settings } from "./settings.ts"
 import { runSync, type Download, type VaultPort } from "./sync.ts"
 import { memoIdIn } from "./note.ts"
 import { adoptOlderInstall, claimSync, syncsHere } from "./device.ts"
@@ -234,7 +234,6 @@ const TEXT = {
   folder: "Where memo notes go. Notes you move elsewhere keep syncing.",
   audio: "Save audio in the vault and play it in the note. Otherwise the note links to the memo on Solid Voice Memos. Audio already saved stays in the vault.",
   interval: "While Obsidian is open. It also syncs when Obsidian starts.",
-  server: "Leave empty unless you were given another address.",
   syncHere: "Turn this on for one device only. If this vault syncs between your devices (Obsidian Sync, iCloud, Syncthing, LiveSync or similar), your memo notes reach the others on their own. Two devices syncing memos would create duplicate notes.",
   standbyNotice: "Solid Voice Memos: another device syncs your memos into this vault, so this one stands by. To sync here instead, turn on \"Sync on this device\" in the plugin's settings.",
 }
@@ -268,10 +267,6 @@ class SettingsTab extends PluginSettingTab {
         control: { type: "folder", key: "audioFolder", placeholder: DEFAULT_SETTINGS.audioFolder },
       },
       { name: "Sync every", desc: TEXT.interval, control: { type: "dropdown", key: "intervalMinutes", options: INTERVALS } },
-      {
-        type: "group", heading: "Advanced",
-        items: [{ name: "Server address", desc: TEXT.server, control: { type: "text", key: "serverOverride", placeholder: DEFAULT_SERVER } }],
-      },
     ]
   }
 
@@ -301,7 +296,6 @@ class SettingsTab extends PluginSettingTab {
     if (key === "folder") settings.folder = String(value).trim() || DEFAULT_SETTINGS.folder
     if (key === "audioFolder") settings.audioFolder = String(value).trim() || DEFAULT_SETTINGS.audioFolder
     if (key === "audio" && String(value) in AUDIO_CHOICES) this.plugin.settings = withAudio(settings, value as AudioChoice, new Date())
-    if (key === "serverOverride") settings.serverOverride = String(value).trim()
     if (key === "intervalMinutes") settings.intervalMinutes = Number(value) || DEFAULT_SETTINGS.intervalMinutes
     await this.plugin.save()
     if (key === "intervalMinutes") this.plugin.schedule()
@@ -353,9 +347,5 @@ class SettingsTab extends PluginSettingTab {
     new Setting(containerEl).setName("Sync every").setDesc(TEXT.interval)
       .addDropdown((dropdown) => dropdown.addOptions(INTERVALS).setValue(String(settings.intervalMinutes))
         .onChange((value) => void this.apply("intervalMinutes", value)))
-    new Setting(containerEl).setName("Advanced").setHeading()
-    new Setting(containerEl).setName("Server address").setDesc(TEXT.server)
-      .addText((text) => text.setPlaceholder(DEFAULT_SERVER).setValue(settings.serverOverride)
-        .onChange((value) => void this.apply("serverOverride", value)))
   }
 }

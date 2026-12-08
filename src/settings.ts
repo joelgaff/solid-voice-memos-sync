@@ -10,7 +10,7 @@ export interface Settings {
   audioSince: string | null
   audioFolder: string
   intervalMinutes: number
-  // Temporary, for development against the staging server. Removed before release.
+  // For development and the end-to-end check only: no setting shows it.
   serverOverride: string
   // Sync state
   syncedAt: string | null
