@@ -12,3 +12,31 @@ export function formatDuration(seconds: number): string {
   parts.push(`${secs}s`)
   return parts.join(" ")
 }
+
+export interface Memo {
+  id: number
+  client_uuid: string
+  recorded_at: string
+  updated_at: string
+  duration: number
+  source: string
+  title: string | null
+  discarded_at: string | null
+  transcript: { status: string; body: string | null } | null
+  web_url: string
+}
+
+export function noteFileName(memo: Memo, timeZone: string): string {
+  const local = localParts(memo.recorded_at, timeZone)
+  const title = (memo.title ?? "").replace(/[\\/:*?"<>|]/g, "-").replace(/ +/g, " ").trim().slice(0, 80).trim()
+  return title ? `${local.date} ${title}.md` : `${local.date} ${local.hour}${local.minute} Voice memo.md`
+}
+
+function localParts(iso: string, timeZone: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
+  )
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: parts.hour, minute: parts.minute }
+}
