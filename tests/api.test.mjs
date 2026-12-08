@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { fetchChanges, ApiError } from "../src/api.ts"
+import { fetchChanges, revokeToken, ApiError } from "../src/api.ts"
 
 function fakeServer(pages) {
   const calls = []
@@ -37,4 +37,21 @@ test("fetchChanges reports a revoked token so the plugin can ask to reconnect", 
   const { request } = fakeServer([{ status: 401 }])
   await assert.rejects(fetchChanges({ server: "https://svm.test", token: "old", since: null, request }),
     (error) => error instanceof ApiError && error.signedOut)
+})
+
+test("revokeToken ends the connection on the server", async () => {
+  const calls = []
+  const request = async (options) => { calls.push(options); return { status: 204, json: null } }
+
+  assert.equal(await revokeToken({ server: "https://svm.test/", token: "tok", request }), true)
+  assert.deepEqual(calls, [{ url: "https://svm.test/current_device", method: "DELETE", headers: { Authorization: "Bearer tok", Accept: "application/json" } }])
+})
+
+test("revokeToken counts a token the server already refuses as ended, and reports anything else", async () => {
+  const answering = (status) => async () => ({ status, json: null })
+  const offline = async () => { throw new Error("offline") }
+
+  assert.equal(await revokeToken({ server: "https://svm.test", token: "tok", request: answering(401) }), true)
+  assert.equal(await revokeToken({ server: "https://svm.test", token: "tok", request: answering(500) }), false)
+  assert.equal(await revokeToken({ server: "https://svm.test", token: "tok", request: offline }), false)
 })

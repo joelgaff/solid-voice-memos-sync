@@ -1,7 +1,7 @@
 import type { Memo } from "./note.ts"
 
 // The HTTP call is passed in: Obsidian's requestUrl in the plugin, a fake in tests.
-export type Request = (options: { url: string; headers: Record<string, string> }) => Promise<{ status: number; json: unknown }>
+export type Request = (options: { url: string; method?: string; headers: Record<string, string> }) => Promise<{ status: number; json: unknown }>
 
 interface Page {
   memos: Memo[]
@@ -40,5 +40,20 @@ export async function fetchChanges(options: { server: string; token: string; sin
     memos.push(...page.memos)
     if (!page.next) return { memos, syncedAt }
     query = { updated_since: page.next.updated_since, after_id: String(page.next.after_id), limit: String(page.next.limit) }
+  }
+}
+
+// Disconnecting ends the connection on the server too, so no live token is
+// left behind. False when the server couldn't be reached.
+export async function revokeToken(options: { server: string; token: string; request: Request }): Promise<boolean> {
+  try {
+    const response = await options.request({
+      url: `${options.server.replace(/\/+$/, "")}/current_device`,
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json" },
+    })
+    return response.status === 204 || response.status === 401
+  } catch {
+    return false
   }
 }
