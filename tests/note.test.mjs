@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { formatDuration, noteFileName, renderNote } from "../src/note.ts"
+import { formatDuration, noteFileName, renderNote, mergeNote } from "../src/note.ts"
 
 test("formatDuration matches the notes the Beelink sync already wrote", () => {
   assert.equal(formatDuration(17.4), "17s")
@@ -67,4 +67,31 @@ test("renderNote embeds downloaded audio instead of linking to the web", () => {
 
 test("renderNote titles an untitled memo by its time", () => {
   assert.match(renderNote({ ...memo, title: null }, { timeZone: "America/Los_Angeles" }), /^# Voice memo, 2026-12-08 08:18$/m)
+})
+
+test("mergeNote refreshes the block and its own frontmatter, keeping everything the user added", () => {
+  const before = renderNote(memo, { timeZone: "America/Los_Angeles" })
+    .replace("source: watch\n", "source: watch\ntags: [family]\n")
+    .replace(/$/, "\nMy own thoughts.\n")
+  const changed = { ...memo, title: "Gift list", updated_at: "2026-12-09T10:00:00Z", transcript: { status: "completed", body: "Better words." } }
+
+  const after = mergeNote(before, renderNote(changed, { timeZone: "America/Los_Angeles" }))
+
+  assert.match(after, /^# Gift list$/m)
+  assert.match(after, /^Better words\.$/m)
+  assert.match(after, /^updated_at: 2026-12-09T02:00:00-08:00$/m)
+  assert.match(after, /^tags: \[family\]$/m)
+  assert.match(after, /^My own thoughts\.$/m)
+  assert.doesNotMatch(after, /Christmas/)
+})
+
+test("mergeNote adds frontmatter fields an older note lacks", () => {
+  const old = renderNote(memo, { timeZone: "America/Los_Angeles" }).replace(/^updated_at: .*\n/m, "")
+  const after = mergeNote(old, renderNote(memo, { timeZone: "America/Los_Angeles" }))
+  assert.match(after, /^updated_at: 2026-12-08T08:21:05-08:00\n---$/m)
+})
+
+test("mergeNote leaves a note without the managed block alone", () => {
+  const mine = "---\nsvm_id: 6362A066-BDE2-4B01-A613-2E19F868E18C\n---\nI rewrote this myself.\n"
+  assert.equal(mergeNote(mine, renderNote(memo, { timeZone: "America/Los_Angeles" })), mine)
 })

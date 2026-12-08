@@ -73,3 +73,38 @@ function localParts(iso: string, timeZone: string) {
   const offset = parts.timeZoneName === "GMT" ? "+00:00" : parts.timeZoneName.replace("GMT", "")
   return { date, hour: parts.hour, minute: parts.minute, iso: `${date}T${parts.hour}:${parts.minute}:${parts.second}${offset}` }
 }
+
+// The fresh note's block replaces the old one, and the fields this plugin
+// writes are refreshed in the frontmatter. Everything else the user wrote,
+// including their own frontmatter, stays. A note without the block isn't
+// ours to change.
+export function mergeNote(existing: string, fresh: string): string {
+  const start = existing.indexOf(BLOCK_START)
+  const end = existing.indexOf(BLOCK_END)
+  if (start < 0 || end < start) return existing
+
+  const block = fresh.slice(fresh.indexOf(BLOCK_START), fresh.indexOf(BLOCK_END) + BLOCK_END.length)
+  const merged = existing.slice(0, start) + block + existing.slice(end + BLOCK_END.length)
+  return mergeFrontmatter(merged, frontmatterFields(fresh))
+}
+
+function frontmatterFields(note: string): [string, string][] {
+  const match = note.match(/^---\n([\s\S]*?)\n---\n/)
+  if (!match) return []
+  return match[1].split("\n").map((line) => {
+    const i = line.indexOf(":")
+    return [line.slice(0, i), line] as [string, string]
+  })
+}
+
+function mergeFrontmatter(note: string, fields: [string, string][]): string {
+  const match = note.match(/^---\n([\s\S]*?)\n---\n/)
+  if (!match) return note
+  const lines = match[1].split("\n")
+  for (const [key, line] of fields) {
+    const i = lines.findIndex((l) => l.startsWith(`${key}:`))
+    if (i >= 0) lines[i] = line
+    else lines.push(line)
+  }
+  return `---\n${lines.join("\n")}\n---\n` + note.slice(match[0].length)
+}
