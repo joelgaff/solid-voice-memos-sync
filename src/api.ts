@@ -3,6 +3,21 @@ import type { Memo } from "./note.ts"
 // The HTTP call is passed in: Obsidian's requestUrl in the plugin, a fake in tests.
 export type Request = (options: { url: string; method?: string; headers: Record<string, string> }) => Promise<{ status: number; json: unknown }>
 
+// What every call to the server needs.
+export interface Connection {
+  server: string
+  token: string
+  request: Request
+}
+
+function call(connection: Connection, path: string, method?: string) {
+  return connection.request({
+    url: `${connection.server.replace(/\/+$/, "")}${path}`,
+    ...(method ? { method } : {}),
+    headers: { Authorization: `Bearer ${connection.token}`, Accept: "application/json" },
+  })
+}
+
 interface Page {
   memos: Memo[]
   synced_at: string
@@ -22,17 +37,14 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchChanges(options: { server: string; token: string; since: string | null; request: Request }) {
+export async function fetchChanges(options: Connection & { since: string | null }) {
   const memos: Memo[] = []
   let syncedAt: string | null = null
   let query: Record<string, string> = options.since ? { updated_since: options.since } : {}
 
   for (;;) {
     const params = new URLSearchParams(query).toString()
-    const response = await options.request({
-      url: `${options.server.replace(/\/+$/, "")}/memos.json${params ? `?${params}` : ""}`,
-      headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json" },
-    })
+    const response = await call(options, `/memos.json${params ? `?${params}` : ""}`)
     if (response.status !== 200) throw new ApiError(response.status)
 
     const page = response.json as Page
@@ -45,15 +57,18 @@ export async function fetchChanges(options: { server: string; token: string; sin
 
 // Disconnecting ends the connection on the server too, so no live token is
 // left behind. False when the server couldn't be reached.
-export async function revokeToken(options: { server: string; token: string; request: Request }): Promise<boolean> {
+export async function revokeToken(connection: Connection): Promise<boolean> {
   try {
-    const response = await options.request({
-      url: `${options.server.replace(/\/+$/, "")}/current_device`,
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json" },
-    })
+    const response = await call(connection, "/current_device", "DELETE")
     return response.status === 204 || response.status === 401
   } catch {
     return false
   }
+}
+
+// A short-lived storage link for a memo's audio, to fetch without the token.
+export async function audioLink(connection: Connection, memoId: number): Promise<string> {
+  const response = await call(connection, `/memos/${memoId}/audio.json`)
+  if (response.status !== 200) throw new ApiError(response.status)
+  return (response.json as { url: string }).url
 }

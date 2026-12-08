@@ -1,4 +1,4 @@
-import { ApiError, fetchChanges, type Request } from "./api.ts"
+import { audioLink, fetchChanges, type Connection, type Request } from "./api.ts"
 import { mergeNote, noteFileName, renderNote, type Memo } from "./note.ts"
 import { audioPathFor, freePath, normalizeFolder } from "./paths.ts"
 import { planMemo } from "./plan.ts"
@@ -27,9 +27,9 @@ export async function runSync(options: {
   now: Date
 }) {
   const { settings, vault, request, download, timeZone, now } = options
-  const server = serverFor(settings)
+  const connection: Connection = { server: serverFor(settings), token: settings.token, request }
   const fresh = !settings.syncedAt || now.getTime() - Date.parse(settings.syncedAt) > FULL_RESYNC_AFTER_MS
-  const changes = await fetchChanges({ server, token: settings.token, since: fresh ? null : settings.syncedAt, request })
+  const changes = await fetchChanges({ ...connection, since: fresh ? null : settings.syncedAt })
 
   const folder = normalizeFolder(settings.folder)
   const audioFolder = normalizeFolder(settings.audioFolder)
@@ -71,22 +71,16 @@ export async function runSync(options: {
 
   // Audio already in the vault always stays in its note. Otherwise it's
   // fetched if the choice covers the memo: all memos, or those uploaded since
-  // "new memos only" was chosen. The server hands out a short-lived storage
-  // link, fetched without the token, which is only for the server.
+  // "new memos only" was chosen.
   async function audioFor(memo: Memo, noteName: string): Promise<string | undefined> {
     if (settings.audio === "off") return undefined
     const path = audioPathFor(audioFolder, noteName)
     if (vault.exists(path)) return path
     if (settings.audio === "new" && Date.parse(memo.created_at) < Date.parse(settings.audioSince ?? "")) return undefined
 
-    const response = await request({
-      url: `${server}/memos/${memo.id}/audio.json`,
-      headers: { Authorization: `Bearer ${settings.token}`, Accept: "application/json" },
-    })
-    if (response.status !== 200) throw new ApiError(response.status)
-    const link = response.json as { url: string }
+    const link = await audioLink(connection, memo.id)
     await vault.ensureFolder(audioFolder)
-    await vault.writeBinary(path, await download(link.url))
+    await vault.writeBinary(path, await download(link))
     return path
   }
 }
