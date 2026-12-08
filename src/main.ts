@@ -1,6 +1,6 @@
 import { App, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, normalizePath, requestUrl, requireApiVersion, type SettingDefinitionItem } from "obsidian"
 import type { Request } from "./api.ts"
-import { ApiError } from "./api.ts"
+import { ApiError, revokeToken } from "./api.ts"
 import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudio, type AudioChoice, type Settings } from "./settings.ts"
 import { runSync, type Download, type VaultPort } from "./sync.ts"
 import { adoptOlderInstall, claimSync, syncsHere } from "./device.ts"
@@ -88,7 +88,14 @@ export default class SolidVoiceMemosSync extends Plugin {
     await this.sync(true)
   }
 
+  // Ends the connection on the server as well, so no live token is left behind.
   async disconnect() {
+    const ended = await revokeToken({ server: serverFor(this.settings), token: this.settings.token, request: obsidianRequest })
+    await this.forgetToken()
+    if (!ended) new Notice("Disconnected here, but Solid Voice Memos couldn't be reached. Remove this vault on its Devices page.", 15_000)
+  }
+
+  private async forgetToken() {
     this.settings.token = ""
     await this.save()
   }
@@ -122,7 +129,7 @@ export default class SolidVoiceMemosSync extends Plugin {
       if (manual || created > 0) new Notice(`Solid Voice Memos: ${created} new, ${updated} updated.`)
     } catch (error) {
       if (error instanceof ApiError && error.signedOut) {
-        await this.disconnect()
+        await this.forgetToken()
         new Notice("Solid Voice Memos disconnected this vault. Connect again in the plugin's settings.")
       } else {
         console.error("Solid Voice Memos sync failed", error)
@@ -180,8 +187,8 @@ class ObsidianVault implements VaultPort {
   }
 }
 
-const obsidianRequest: Request = async ({ url, headers }) => {
-  const response = await requestUrl({ url, headers, throw: false })
+const obsidianRequest: Request = async ({ url, method, headers }) => {
+  const response = await requestUrl({ url, method, headers, throw: false })
   let json: unknown = null
   try {
     json = response.json
