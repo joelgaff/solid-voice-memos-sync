@@ -32,6 +32,7 @@ function fakeVault(files = {}) {
     read: async (path) => store.get(path),
     async write(path, text) { this.writes.push(path); store.set(path, text) },
     async writeBinary(path, data) { store.set(path, data) },
+    async rename(from, to) { store.set(to, store.get(from)); store.delete(from) },
     async ensureFolder() {},
   }
 }
@@ -119,6 +120,38 @@ test("audio already in the vault stays in its note, even for a memo before the c
   await run(vault, srv, settings({ audio: "new", audioSince: "2026-12-09T00:00:00Z" }))
 
   assert.match(vault.store.get("Solid Voice Memos/2026-12-08 Gift list.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list\.m4a\]\]$/m)
+  assert.equal(srv.calls.filter((c) => c.url.endsWith("/audio.json")).length, 0)
+})
+
+test("a note made before its memo had a title is renamed once the title arrives", async () => {
+  const untitled = renderNote(memo({ title: null }), { timeZone: "America/Los_Angeles" })
+  const vault = fakeVault({ "voice/2026-12-08 0818 Voice memo.md": untitled })
+  await run(vault, server([memo()]))
+
+  assert.equal(vault.store.has("voice/2026-12-08 0818 Voice memo.md"), false)
+  assert.match(vault.store.get("voice/2026-12-08 Gift list.md"), /^# Gift list$/m)
+})
+
+test("a note the user renamed keeps its name", async () => {
+  const untitled = renderNote(memo({ title: null }), { timeZone: "America/Los_Angeles" })
+  const vault = fakeVault({ "voice/Guitar.md": untitled })
+  await run(vault, server([memo()]))
+
+  assert.deepEqual([...vault.store.keys()], ["voice/Guitar.md"])
+})
+
+test("downloaded audio is renamed with its note, not fetched again", async () => {
+  const untitled = renderNote(memo({ title: null }), { timeZone: "America/Los_Angeles", audioPath: "Solid Voice Memos/audio/2026-12-08 0818 Voice memo.m4a" })
+  const vault = fakeVault({
+    "voice/2026-12-08 0818 Voice memo.md": untitled,
+    "Solid Voice Memos/audio/2026-12-08 0818 Voice memo.m4a": new ArrayBuffer(4),
+  })
+  const srv = server([memo()])
+  await run(vault, srv, settings({ audio: "all" }))
+
+  assert.ok(vault.store.get("Solid Voice Memos/audio/2026-12-08 Gift list.m4a") instanceof ArrayBuffer)
+  assert.equal(vault.store.has("Solid Voice Memos/audio/2026-12-08 0818 Voice memo.m4a"), false)
+  assert.match(vault.store.get("voice/2026-12-08 Gift list.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list\.m4a\]\]$/m)
   assert.equal(srv.calls.filter((c) => c.url.endsWith("/audio.json")).length, 0)
 })
 

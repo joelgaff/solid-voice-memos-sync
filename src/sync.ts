@@ -13,6 +13,7 @@ export interface VaultPort {
   read(path: string): Promise<string>
   write(path: string, text: string): Promise<void>
   writeBinary(path: string, data: ArrayBuffer): Promise<void>
+  rename(from: string, to: string): Promise<void>
   ensureFolder(folder: string): Promise<void>
 }
 
@@ -56,10 +57,23 @@ export async function runSync(options: {
         break
       }
       case "update": {
-        const name = plan.path.split("/").pop() ?? noteFileName(memo, timeZone)
-        const current = await vault.read(plan.path)
+        let path = plan.path
+        let name = path.split("/").pop() ?? noteFileName(memo, timeZone)
+        // A note made before the memo had a title is renamed once, when the title arrives.
+        const untitled = noteFileName({ ...memo, title: null }, timeZone)
+        const titled = noteFileName(memo, timeZone)
+        if (name === untitled && titled !== untitled) {
+          const folderOfNote = path.slice(0, Math.max(0, path.lastIndexOf("/")))
+          const renamed = freePath(folderOfNote, titled, (p) => vault.exists(p))
+          await vault.rename(path, renamed)
+          const oldAudio = audioPathFor(audioFolder, name)
+          path = renamed
+          name = renamed.split("/").pop() ?? titled
+          if (vault.exists(oldAudio)) await vault.rename(oldAudio, audioPathFor(audioFolder, name))
+        }
+        const current = await vault.read(path)
         const merged = mergeNote(current, renderNote(memo, { timeZone, audioPath: await audioFor(memo, name) }))
-        if (merged !== current) await vault.write(plan.path, merged)
+        if (merged !== current) await vault.write(path, merged)
         synced.add(memo.client_uuid)
         counts[merged === current ? "unchanged" : "updated"]++
         break

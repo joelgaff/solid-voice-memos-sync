@@ -172,6 +172,11 @@ class ObsidianVault implements VaultPort {
     await this.app.vault.createBinary(normalizePath(path), data)
   }
 
+  // Through the file manager, so links to the note elsewhere in the vault follow it.
+  async rename(from: string, to: string): Promise<void> {
+    await this.app.fileManager.renameFile(this.file(from), normalizePath(to))
+  }
+
   async ensureFolder(folder: string): Promise<void> {
     let path = ""
     for (const part of folder.split("/").filter(Boolean)) {
