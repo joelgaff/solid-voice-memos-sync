@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { formatDuration, noteFileName, renderNote, mergeNote } from "../src/note.ts"
+import { formatDuration, noteFileName, renderNote, mergeNote, memoIdIn } from "../src/note.ts"
 
 test("formatDuration matches the notes the Beelink sync already wrote", () => {
   assert.equal(formatDuration(17.4), "17s")
@@ -94,4 +94,10 @@ test("mergeNote adds frontmatter fields an older note lacks", () => {
 test("mergeNote leaves a note without the managed block alone", () => {
   const mine = "---\nsvm_id: 6362A066-BDE2-4B01-A613-2E19F868E18C\n---\nI rewrote this myself.\n"
   assert.equal(mergeNote(mine, renderNote(memo, { timeZone: "America/Los_Angeles" })), mine)
+})
+
+test("memoIdIn reads the memo id from a note's frontmatter, and nowhere else", () => {
+  assert.equal(memoIdIn(renderNote(memo, { timeZone: "America/Los_Angeles" })), memo.client_uuid)
+  assert.equal(memoIdIn("# A note\n\nsvm_id: not-frontmatter\n"), undefined)
+  assert.equal(memoIdIn("---\ntags: x\n---\nsvm_id: below\n"), undefined)
 })

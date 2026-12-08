@@ -33,6 +33,12 @@ export function noteFileName(memo: Memo, timeZone: string): string {
   return title ? `${local.date} ${title}.md` : `${local.date} ${local.hour}${local.minute} Voice memo.md`
 }
 
+// The memo a note belongs to, from its frontmatter.
+export function memoIdIn(text: string): string | undefined {
+  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? ""
+  return /^svm_id: *(\S+)/m.exec(frontmatter)?.[1]
+}
+
 export const BLOCK_START = "<!-- solid-voice-memos:start -->"
 export const BLOCK_END = "<!-- solid-voice-memos:end -->"
 

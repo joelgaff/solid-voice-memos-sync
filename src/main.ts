@@ -3,6 +3,7 @@ import type { Request } from "./api.ts"
 import { ApiError, revokeToken } from "./api.ts"
 import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudio, type AudioChoice, type Settings } from "./settings.ts"
 import { runSync, type Download, type VaultPort } from "./sync.ts"
+import { memoIdIn } from "./note.ts"
 import { adoptOlderInstall, claimSync, syncsHere } from "./device.ts"
 
 const PROTOCOL = "solid-voice-memos-sync"
@@ -155,7 +156,7 @@ class ObsidianVault implements VaultPort {
     const found = new Map<string, string>()
     for (const file of this.app.vault.getMarkdownFiles()) {
       const cache = this.app.metadataCache.getFileCache(file)
-      const id: unknown = cache ? cache.frontmatter?.svm_id : idInText(await this.app.vault.cachedRead(file))
+      const id: unknown = cache ? cache.frontmatter?.svm_id : memoIdIn(await this.app.vault.cachedRead(file))
       if (typeof id === "string" && id) found.set(id, file.path)
     }
     return found
@@ -194,10 +195,6 @@ class ObsidianVault implements VaultPort {
     if (!(file instanceof TFile)) throw new Error(`${path} isn't a file`)
     return file
   }
-}
-
-function idInText(text: string): string | undefined {
-  return /^---\n[\s\S]*?^svm_id: *(\S+)[\s\S]*?^---$/m.exec(text)?.[1]
 }
 
 const obsidianRequest: Request = async ({ url, method, headers }) => {

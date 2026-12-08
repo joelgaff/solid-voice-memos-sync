@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { runSync } from "../src/sync.ts"
 import { DEFAULT_SETTINGS } from "../src/settings.ts"
-import { renderNote } from "../src/note.ts"
+import { renderNote, memoIdIn } from "../src/note.ts"
 
 const NOW = new Date("2026-12-08T18:00:00Z")
 
@@ -23,7 +23,7 @@ function fakeVault(files = {}) {
     async notesById() {
       const found = new Map()
       for (const [path, text] of store) {
-        const id = typeof text === "string" && text.match(/^svm_id: (.+)$/m)?.[1]
+        const id = typeof text === "string" && memoIdIn(text)
         if (id) found.set(id, path)
       }
       return found
