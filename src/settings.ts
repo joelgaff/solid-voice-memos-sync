@@ -16,6 +16,8 @@ export interface Settings {
   syncedAt: string | null
   syncedIds: string[]
   pendingState: string | null
+  // The device that syncs memos into this vault (see device.ts).
+  syncDevice: string | null
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   syncedAt: null,
   syncedIds: [],
   pendingState: null,
+  syncDevice: null,
 }
 
 export function serverFor(settings: Pick<Settings, "serverOverride">): string {
