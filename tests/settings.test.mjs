@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { DEFAULT_SETTINGS, serverFor, connectUrl, acceptConnection } from "../src/settings.ts"
+import { DEFAULT_SETTINGS, serverFor, connectUrl, acceptConnection, withAudioDownload } from "../src/settings.ts"
 
 test("the defaults match the plan", () => {
   assert.equal(DEFAULT_SETTINGS.folder, "Solid Voice Memos")
@@ -24,4 +24,13 @@ test("a connection is accepted only with the state this vault sent", () => {
   assert.equal(acceptConnection({ token: "tok", state: "other" }, "abc123"), null)
   assert.equal(acceptConnection({ token: "tok", state: "abc123" }, null), null)
   assert.equal(acceptConnection({ state: "abc123" }, "abc123"), null)
+})
+
+test("turning audio download on or off makes the next sync a full one, so past memos follow the choice too", () => {
+  const before = { ...DEFAULT_SETTINGS, syncedAt: "2026-12-08T17:00:00Z" }
+  const on = withAudioDownload(before, true)
+  assert.equal(on.downloadAudio, true)
+  assert.equal(on.syncedAt, null)
+  assert.equal(withAudioDownload(on, false).downloadAudio, false)
+  assert.equal(withAudioDownload(before, false).syncedAt, "2026-12-08T17:00:00Z", "no change, no full sync")
 })

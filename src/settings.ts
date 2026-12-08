@@ -40,3 +40,10 @@ export function acceptConnection(params: Record<string, string | undefined>, pen
   if (!pendingState || params.state !== pendingState || !params.token) return null
   return params.token
 }
+
+// A normal sync only sees memos changed since the last one, so a change of
+// choice starts a full sync: past memos get their audio too, or go back to links.
+export function withAudioDownload(settings: Settings, on: boolean): Settings {
+  if (settings.downloadAudio === on) return settings
+  return { ...settings, downloadAudio: on, syncedAt: null }
+}

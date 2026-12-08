@@ -93,6 +93,14 @@ test("with audio download on, the audio is saved and embedded, fetched without t
   assert.equal(storage.headers?.Authorization, undefined)
 })
 
+test("a past memo's note gets its audio once download is on", async () => {
+  const vault = fakeVault({ "voice/2026-12-08 Gift list.md": renderNote(memo(), { timeZone: "America/Los_Angeles" }) })
+  await run(vault, server([memo()]), settings({ downloadAudio: true, syncedIds: ["UUID-14"] }))
+
+  assert.ok(vault.store.get("Solid Voice Memos/audio/2026-12-08 Gift list.m4a") instanceof ArrayBuffer)
+  assert.match(vault.store.get("voice/2026-12-08 Gift list.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list\.m4a\]\]$/m)
+})
+
 test("a sync older than 30 days starts over, since purged memos drop out of the feed", async () => {
   const srv = server([])
   await run(fakeVault(), srv, settings({ syncedAt: "2026-11-01T00:00:00Z" }))
