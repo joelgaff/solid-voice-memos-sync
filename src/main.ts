@@ -3,16 +3,23 @@ import type { Request } from "./api.ts"
 import { ApiError } from "./api.ts"
 import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudio, type AudioChoice, type Settings } from "./settings.ts"
 import { runSync, type Download, type VaultPort } from "./sync.ts"
+import { adoptOlderInstall, claimSync, syncsHere } from "./device.ts"
 
 const PROTOCOL = "solid-voice-memos-sync"
+const DEVICE_KEY = "solid-voice-memos-sync-device"
+const STANDBY_SHOWN_KEY = "solid-voice-memos-sync-standby-shown"
 
 export default class SolidVoiceMemosSync extends Plugin {
   settings: Settings = { ...DEFAULT_SETTINGS }
+  deviceId = ""
   private syncing = false
   private timer: number | null = null
 
   async onload() {
-    this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<Settings> | null) }
+    this.deviceId = this.localDeviceId()
+    const loaded = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<Settings> | null) }
+    this.settings = adoptOlderInstall(loaded, this.deviceId)
+    if (this.settings !== loaded) await this.save()
     this.addSettingTab(new SettingsTab(this.app, this))
 
     this.registerObsidianProtocolHandler(PROTOCOL, (params) => void this.finishConnect(params))
@@ -21,9 +28,35 @@ export default class SolidVoiceMemosSync extends Plugin {
 
     // A random start spreads everyone's syncs out, then one every interval.
     this.app.workspace.onLayoutReady(() => {
+      this.explainStandbyOnce()
       window.setTimeout(() => void this.sync(false), Math.random() * 30_000)
       this.schedule()
     })
+  }
+
+  get syncsHere(): boolean {
+    return syncsHere(this.settings, this.deviceId)
+  }
+
+  // Obsidian keeps this per device and per vault, outside the vault's files.
+  private localDeviceId(): string {
+    const stored: unknown = this.app.loadLocalStorage(DEVICE_KEY)
+    if (typeof stored === "string" && stored) return stored
+    const id = randomState()
+    this.app.saveLocalStorage(DEVICE_KEY, id)
+    return id
+  }
+
+  private explainStandbyOnce() {
+    if (!this.settings.token || this.syncsHere || this.app.loadLocalStorage(STANDBY_SHOWN_KEY)) return
+    this.app.saveLocalStorage(STANDBY_SHOWN_KEY, "1")
+    new Notice(TEXT.standbyNotice, 15_000)
+  }
+
+  async setSyncHere(on: boolean) {
+    this.settings = on ? claimSync(this.settings, this.deviceId) : { ...this.settings, syncDevice: null }
+    await this.save()
+    if (on) await this.sync(true)
   }
 
   async save() {
@@ -49,8 +82,7 @@ export default class SolidVoiceMemosSync extends Plugin {
       new Notice("Solid Voice Memos: that link didn't come from this vault's Connect. Try connecting again.")
       return
     }
-    this.settings.token = token
-    this.settings.pendingState = null
+    this.settings = claimSync({ ...this.settings, token, pendingState: null }, this.deviceId)
     await this.save()
     new Notice("Connected to Solid Voice Memos. Syncing your memos…")
     await this.sync(true)
@@ -65,6 +97,10 @@ export default class SolidVoiceMemosSync extends Plugin {
     if (this.syncing) return
     if (!this.settings.token) {
       if (manual) new Notice("Connect to Solid Voice Memos first, in this plugin's settings.")
+      return
+    }
+    if (!this.syncsHere) {
+      if (manual) new Notice(TEXT.standbyNotice, 15_000)
       return
     }
 
@@ -182,14 +218,17 @@ const TEXT = {
   audio: "Save audio in the vault and play it in the note. Otherwise the note links to the memo on Solid Voice Memos. Audio already saved stays in the vault.",
   interval: "While Obsidian is open. It also syncs when Obsidian starts.",
   server: "Leave empty unless you were given another address.",
+  syncHere: "Turn this on for one device only. If this vault syncs between your devices (Obsidian Sync, iCloud, Syncthing, LiveSync or similar), your memo notes reach the others on their own. Two devices syncing memos would create duplicate notes.",
+  standbyNotice: "Solid Voice Memos: another device syncs your memos into this vault, so this one stands by. To sync here instead, turn on \"Sync on this device\" in the plugin's settings.",
 }
 const AUDIO_CHOICES: Record<AudioChoice, string> = { off: "Don't download", new: "New memos only", all: "All memos, past ones too" }
 const INTERVALS = { "5": "5 minutes", "15": "15 minutes", "30": "30 minutes", "60": "Hour" }
 
-function accountDesc(settings: Settings): string {
-  return settings.token
-    ? "Connected. Your memos sync into this vault. To disconnect everywhere, remove it on the Devices page."
-    : "Not connected. Connect opens Solid Voice Memos in your browser to approve this vault."
+function accountDesc(plugin: SolidVoiceMemosSync): string {
+  if (!plugin.settings.token) return "Not connected. Connect opens Solid Voice Memos in your browser to approve this vault."
+  return plugin.syncsHere
+    ? "Connected. This device syncs your memos into this vault. To disconnect everywhere, remove it on the Devices page."
+    : "Connected, on standby: another device syncs your memos into this vault."
 }
 
 class SettingsTab extends PluginSettingTab {
@@ -202,9 +241,9 @@ class SettingsTab extends PluginSettingTab {
 
   // Obsidian 1.13+: declarative, so the settings show up in settings search.
   getSettingDefinitions(): SettingDefinitionItem[] {
-    const settings = this.plugin.settings
     return [
-      { name: "Account", desc: accountDesc(settings), render: (setting) => this.accountButtons(setting, () => this.refresh()) },
+      { name: "Account", desc: accountDesc(this.plugin), render: (setting) => this.accountButtons(setting, () => this.refresh()) },
+      { name: "Sync on this device", desc: TEXT.syncHere, visible: () => Boolean(this.plugin.settings.token), control: { type: "toggle", key: "syncHere" } },
       { name: "Folder", desc: TEXT.folder, control: { type: "folder", key: "folder", placeholder: DEFAULT_SETTINGS.folder } },
       { name: "Download audio", desc: TEXT.audio, control: { type: "dropdown", key: "audio", options: AUDIO_CHOICES } },
       {
@@ -220,11 +259,17 @@ class SettingsTab extends PluginSettingTab {
   }
 
   getControlValue(key: string): unknown {
+    if (key === "syncHere") return this.plugin.syncsHere
     const value = this.plugin.settings[key as keyof Settings]
     return key === "intervalMinutes" ? String(value) : value
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === "syncHere") {
+      await this.plugin.setSyncHere(value === true)
+      this.refresh()
+      return
+    }
     await this.apply(key, value)
     if (key === "audio") this.refresh()
   }
@@ -249,7 +294,7 @@ class SettingsTab extends PluginSettingTab {
 
   private accountButtons(setting: Setting, refresh: () => void) {
     if (this.plugin.settings.token) {
-      setting.addButton((button) => button.setButtonText("Sync now").setCta().onClick(() => void this.plugin.sync(true)))
+      if (this.plugin.syncsHere) setting.addButton((button) => button.setButtonText("Sync now").setCta().onClick(() => void this.plugin.sync(true)))
       setting.addButton((button) => button.setButtonText("Disconnect").onClick(async () => {
         await this.plugin.disconnect()
         refresh()
@@ -265,7 +310,15 @@ class SettingsTab extends PluginSettingTab {
     const settings = this.plugin.settings
     containerEl.empty()
 
-    this.accountButtons(new Setting(containerEl).setName("Account").setDesc(accountDesc(settings)), () => this.display())
+    this.accountButtons(new Setting(containerEl).setName("Account").setDesc(accountDesc(this.plugin)), () => this.display())
+    if (settings.token) {
+      new Setting(containerEl).setName("Sync on this device").setDesc(TEXT.syncHere)
+        .addToggle((toggle) => toggle.setValue(this.plugin.syncsHere)
+          .onChange(async (value) => {
+            await this.plugin.setSyncHere(value)
+            this.display()
+          }))
+    }
     new Setting(containerEl).setName("Folder").setDesc(TEXT.folder)
       .addText((text) => text.setPlaceholder(DEFAULT_SETTINGS.folder).setValue(settings.folder)
         .onChange((value) => void this.apply("folder", value)))

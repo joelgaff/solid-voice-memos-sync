@@ -2,7 +2,7 @@
   "id": "solid-voice-memos-sync",
   "name": "Solid Voice Memos Sync",
   "version": "0.1.0",
-  "minAppVersion": "1.7.2",
+  "minAppVersion": "1.8.7",
   "description": "Bring your Solid Voice Memos recordings and transcripts into your vault as notes.",
   "author": "Joel Gaff",
   "authorUrl": "https://github.com/joelgaff",
