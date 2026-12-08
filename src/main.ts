@@ -1,7 +1,7 @@
 import { App, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, normalizePath, requestUrl, requireApiVersion, type SettingDefinitionItem } from "obsidian"
 import type { Request } from "./api.ts"
 import { ApiError } from "./api.ts"
-import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, type Settings } from "./settings.ts"
+import { DEFAULT_SERVER, DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudioDownload, type Settings } from "./settings.ts"
 import { runSync, type Download, type VaultPort } from "./sync.ts"
 
 const PROTOCOL = "solid-voice-memos-sync"
@@ -179,7 +179,7 @@ function deviceName(app: App): string {
 
 const TEXT = {
   folder: "Where memo notes go. Notes you move elsewhere keep syncing.",
-  downloadAudio: "Save each memo's audio in the vault and play it in the note. Off: the note links to the memo on Solid Voice Memos.",
+  downloadAudio: "Save each memo's audio in the vault and play it in the note, past memos included. Off: notes link to the memo on Solid Voice Memos, and audio already saved stays in the vault.",
   interval: "While Obsidian is open. It also syncs when Obsidian starts.",
   server: "Leave empty unless you were given another address.",
 }
@@ -237,11 +237,13 @@ class SettingsTab extends PluginSettingTab {
     const settings = this.plugin.settings
     if (key === "folder") settings.folder = String(value).trim() || DEFAULT_SETTINGS.folder
     if (key === "audioFolder") settings.audioFolder = String(value).trim() || DEFAULT_SETTINGS.audioFolder
-    if (key === "downloadAudio") settings.downloadAudio = value === true
+    if (key === "downloadAudio") this.plugin.settings = withAudioDownload(settings, value === true)
     if (key === "serverOverride") settings.serverOverride = String(value).trim()
     if (key === "intervalMinutes") settings.intervalMinutes = Number(value) || DEFAULT_SETTINGS.intervalMinutes
     await this.plugin.save()
     if (key === "intervalMinutes") this.plugin.schedule()
+    // Brings past memos along now, rather than at the next timed sync.
+    if (key === "downloadAudio" && this.plugin.settings.token) void this.plugin.sync(true)
   }
 
   private accountButtons(setting: Setting, refresh: () => void) {

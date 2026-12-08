@@ -25,6 +25,6 @@ if (i > 0) {
   const target = process.argv[i + 1]
   if (!target) throw new Error("--install needs a directory")
   fs.mkdirSync(target, { recursive: true })
-  for (const f of ["main.js", "manifest.json", "styles.css"]) fs.copyFileSync(path.join(here, f), path.join(target, f))
+  for (const f of ["main.js", "manifest.json", "styles.css"].filter((f) => fs.existsSync(path.join(here, f)))) fs.copyFileSync(path.join(here, f), path.join(target, f))
   console.log(`installed into ${target}`)
 }
