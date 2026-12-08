@@ -1,0 +1,22 @@
+{
+  "name": "solid-voice-memos-sync",
+  "version": "0.1.0",
+  "description": "Solid Voice Memos recordings and transcripts as Obsidian notes.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/",
+    "lint": "tsc --noEmit && eslint --max-warnings 0 src/"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "globals": "^17.15.0",
+    "obsidian": "^1.16.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
