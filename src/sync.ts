@@ -48,10 +48,10 @@ export async function runSync(options: {
         counts.skipped++
         break
       case "create": {
-        const name = noteFileName(memo, timeZone)
-        const note = renderNote(memo, { timeZone, audioPath: await audioFor(memo, name) })
+        const path = freePath(folder, noteFileName(memo, timeZone), (p) => vault.exists(p))
+        const note = renderNote(memo, { timeZone, audioPath: await audioFor(memo, splitPath(path).name) })
         await vault.ensureFolder(folder)
-        await vault.write(freePath(folder, name, (path) => vault.exists(path)), note)
+        await vault.write(path, note)
         synced.add(memo.client_uuid)
         counts.created++
         break

@@ -155,6 +155,17 @@ test("downloaded audio is renamed with its note, not fetched again", async () =>
   assert.equal(srv.calls.filter((c) => c.url.endsWith("/audio.json")).length, 0)
 })
 
+test("two memos with the same title and day each keep their own audio", async () => {
+  const twin = memo({ id: 15, client_uuid: "UUID-15", created_at: "2026-12-08T17:00:00Z" })
+  const vault = fakeVault()
+  await run(vault, server([memo(), twin]), settings({ audio: "all" }))
+  const again = server([memo(), twin])
+  await run(vault, again, settings({ audio: "all" }))
+
+  assert.match(vault.store.get("Solid Voice Memos/2026-12-08 Gift list 2.md"), /^!\[\[Solid Voice Memos\/audio\/2026-12-08 Gift list 2\.m4a\]\]$/m)
+  assert.equal(again.calls.filter((c) => c.url.endsWith("/audio.json")).length, 0, "nothing fetched twice")
+})
+
 test("a sync older than 30 days starts over, since purged memos drop out of the feed", async () => {
   const srv = server([])
   await run(fakeVault(), srv, settings({ syncedAt: "2026-11-01T00:00:00Z" }))
