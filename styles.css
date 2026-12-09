@@ -1,0 +1,9 @@
+/* The account row's status, beside its buttons. */
+.svm-connected {
+  color: var(--color-green);
+  font-weight: var(--font-semibold);
+}
+
+.svm-standby {
+  color: var(--text-muted);
+}

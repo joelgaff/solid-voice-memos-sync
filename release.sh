@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publishes manifest.json's version the way Obsidian's directory reads it: a
-# GitHub release whose tag is exactly the version, with main.js and
-# manifest.json attached. No GitHub Actions: it runs here, after every check.
+# GitHub release whose tag is exactly the version, with main.js,
+# manifest.json and styles.css attached. No GitHub Actions: it runs here, after every check.
 #   ./release.sh            check, tag, push and publish
 #   ./release.sh --dry-run  only the checks
 set -euo pipefail
@@ -25,4 +25,4 @@ e2e/clean-build.sh
 npm run build --silent
 git tag "$version"
 git push origin HEAD "$version"
-gh release create "$version" main.js manifest.json --title "$version" --generate-notes
+gh release create "$version" main.js manifest.json styles.css --title "$version" --generate-notes

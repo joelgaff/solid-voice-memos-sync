@@ -60,6 +60,19 @@ async function connect() {
   throw new Error("Obsidian did not start")
 }
 
+// Connect opens the browser: record the address instead. Again after anything that reloads Obsidian.
+// Notices also go in a list as they appear, since one can be gone before a check looks.
+const stubBrowser = () => {
+  window.opened = []
+  window.open = (url) => { window.opened.push(String(url)); return null }
+  window.noticesSeen ??= []
+  new MutationObserver((changes) => {
+    for (const change of changes) for (const node of change.addedNodes) {
+      if (node.nodeType !== 1) continue
+      for (const notice of node.matches(".notice") ? [node] : node.querySelectorAll(".notice")) window.noticesSeen.push(notice.textContent)
+    }
+  }).observe(document.body, { childList: true, subtree: true })
+}
 const files = (folder) => fs.existsSync(path.join(vault, folder)) ? fs.readdirSync(path.join(vault, folder)).sort() : []
 const read = (file) => fs.readFileSync(path.join(vault, file), "utf8")
 const waitFor = async (fn, ms = 10000) => {
@@ -72,6 +85,8 @@ const waitFor = async (fn, ms = 10000) => {
 
 try {
   const { browser, page } = await connect()
+  // Headless Electron can ignore --window-size and keep a tiny page: set the page size itself.
+  await page.setViewport({ width: 1280, height: 900 })
   const errors = []
   page.on("pageerror", (e) => errors.push(String(e)))
   await page.waitForFunction(() => window.app?.workspace?.layoutReady, { timeout: 30000 })
@@ -82,12 +97,25 @@ try {
   await page.waitForFunction((id) => !!app.plugins.plugins[id], {}, ID)
   await page.evaluate(() => {
     for (const b of document.querySelectorAll(".modal-container button")) if (b.textContent.startsWith("Trust author")) b.click()
-    // Connect opens the browser: record the address instead.
-    window.opened = []
-    window.open = (url) => { window.opened.push(String(url)); return null }
   })
+  await page.evaluate(stubBrowser)
   const plugin = (fn, ...args) => page.evaluate((id, src, a) => new Function("plugin", `return (${src})(plugin, ...arguments[1])`)(app.plugins.plugins[id], a), ID, fn.toString(), args)
-  const notices = () => page.$$eval(".notice", (n) => n.map((e) => e.textContent))
+  // In headless Obsidian the first open of the settings sometimes shows nothing: try again.
+  const openSettings = async () => {
+    for (let attempt = 1; ; attempt++) {
+      await page.evaluate((id) => { app.setting.open(); app.setting.openTabById(id) }, ID)
+      const shown = await page.waitForSelector(".vertical-tab-content .setting-item", { timeout: 3000 }).catch(() => null)
+      if (shown || attempt === 3) return
+      await page.evaluate(() => app.setting.close())
+    }
+  }
+  // Switching layouts reloads Obsidian: wait until it and the plugin are back.
+  const reloaded = async () => {
+    await sleep(1000)
+    await page.waitForFunction((id) => window.app?.workspace?.layoutReady && !!app.plugins.plugins[id]?.deviceId, { timeout: 30000 }, ID)
+    await page.evaluate(stubBrowser)
+  }
+  const notices = () => page.evaluate(() => window.noticesSeen)
 
   // Connect
   await plugin(async (p) => p.connect())
@@ -125,8 +153,7 @@ try {
   check("the note plays it and keeps the web link", /!\[\[.*With audio\.m4a\]\]\n\[Open in Solid Voice Memos\]/.test(read(`Solid Voice Memos/${withAudio}`)))
 
   // The settings screen
-  await page.evaluate((id) => { app.setting.open(); app.setting.openTabById(id) }, ID)
-  await sleep(500)
+  await openSettings()
   const settingsText = await page.$eval(".vertical-tab-content", (e) => e.textContent)
   check("settings don't offer a server address", !settingsText.includes("Server address") && !(await page.evaluate((id) => app.setting.pluginTabs.find((t) => t.id === id).getSettingDefinitions().some((d) => JSON.stringify(d).includes("serverOverride")), ID)))
   check("settings show the account, this device's role and the audio choice", ["Connected. This device syncs", "Sync on this device", "New memos only"].every((t) => settingsText.includes(t)))
@@ -142,8 +169,7 @@ try {
   await plugin(async (p) => p.sync(true))
   check("on standby nothing syncs", files("Solid Voice Memos").length === before)
   check("and it says why", (await notices()).some((n) => n.includes("another device syncs your memos")))
-  await page.evaluate((id) => { app.setting.open(); app.setting.openTabById(id) }, ID)
-  await sleep(500)
+  await openSettings()
   check("settings show standby", (await page.$eval(".vertical-tab-content", (e) => e.textContent)).includes("on standby"))
   await page.evaluate((id) => app.setting.pluginTabs.find((t) => t.id === id).setControlValue("syncHere", true), ID)
   await page.evaluate(() => app.setting.close())
@@ -151,12 +177,11 @@ try {
 
   // Phone layout
   await page.evaluate(() => app.emulateMobile(true))
-  await sleep(1500)
-  await page.evaluate((id) => { app.setting.open(); app.setting.openTabById(id) }, ID)
-  await sleep(500)
+  await reloaded()
+  await openSettings()
   check("settings work in the phone layout", ((await page.$eval(".vertical-tab-content", (e) => e.textContent).catch(() => "")) || "").includes("Sync on this device"))
   await page.evaluate(() => { app.setting.close(); app.emulateMobile(false) })
-  await sleep(1500)
+  await reloaded()
 
   // Disconnect
   await plugin(async (p) => p.disconnect())
@@ -167,6 +192,21 @@ try {
   await plugin(async (p) => { p.settings.token = "revoked-token"; await p.save(); await p.sync(true) })
   check("a refused token is forgotten", (await plugin((p) => p.settings.token)) === "")
   check("and the user is told to connect again", (await notices()).some((n) => n.includes("Connect again")))
+
+  // Connecting while the settings are open
+  await openSettings()
+  const buttons = await page.$$eval(".vertical-tab-content button", (b) => b.map((e) => e.textContent))
+  check("disconnected, the account row offers Connect", buttons.includes("Connect"), JSON.stringify(buttons))
+  fake.state.memos.push(memo({ title: "While disconnected" }))
+  await plugin(async (p) => p.connect())
+  const again = new URL(await page.evaluate(() => window.opened.find((u) => u.includes("obsidian_connection")))).searchParams.get("state")
+  await plugin(async (p, s) => p.finishConnect({ token: "tok-2", state: s }), again)
+  const badge = () => page.$eval(".vertical-tab-content .svm-connected", (e) => ({ text: e.textContent, color: getComputedStyle(e).color })).catch(() => null)
+  check("the open settings show a green ✓ Connected as soon as it connects", await waitFor(async () => (await badge())?.text === "✓ Connected"), JSON.stringify(await badge()))
+  const green = await page.evaluate(() => { const e = document.createElement("span"); e.style.color = "var(--color-green)"; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c })
+  check("in green", (await badge())?.color === green, `${(await badge())?.color} vs ${green}`)
+  check("the connected notice says how many memos arrived", await waitFor(async () => (await notices()).includes("Connected to Solid Voice Memos: 1 new memo.")), JSON.stringify(await notices()))
+  await page.evaluate(() => app.setting.close())
 
   check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "))
   await browser.disconnect()

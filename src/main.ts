@@ -15,13 +15,15 @@ export default class SolidVoiceMemosSync extends Plugin {
   deviceId = ""
   private syncing = false
   private timer: number | null = null
+  private settingsTab: SettingsTab | null = null
 
   async onload() {
     this.deviceId = this.localDeviceId()
     const loaded = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<Settings> | null) }
     this.settings = adoptOlderInstall(loaded, this.deviceId)
     if (this.settings !== loaded) await this.save()
-    this.addSettingTab(new SettingsTab(this.app, this))
+    this.settingsTab = new SettingsTab(this.app, this)
+    this.addSettingTab(this.settingsTab)
 
     this.registerObsidianProtocolHandler(PROTOCOL, (params) => void this.finishConnect(params))
     this.addCommand({ id: "sync-now", name: "Sync now", callback: () => void this.sync(true) })
@@ -85,8 +87,10 @@ export default class SolidVoiceMemosSync extends Plugin {
     }
     this.settings = claimSync({ ...this.settings, token, pendingState: null }, this.deviceId)
     await this.save()
+    // The settings may be open behind the browser: show the connection there too.
+    this.settingsTab?.refresh()
     new Notice("Connected to Solid Voice Memos. Syncing your memos…")
-    await this.sync(true)
+    await this.sync(true, true)
   }
 
   // Ends the connection on the server as well, so no live token is left behind.
@@ -101,7 +105,9 @@ export default class SolidVoiceMemosSync extends Plugin {
     await this.save()
   }
 
-  async sync(manual: boolean) {
+  // justConnected: the user is coming back from the browser, maybe while Obsidian
+  // is still coming to the front, so the result stays up long enough to see.
+  async sync(manual: boolean, justConnected = false) {
     if (this.syncing) return
     if (!this.settings.token) {
       if (manual) new Notice("Connect to Solid Voice Memos first, in this plugin's settings.")
@@ -127,7 +133,8 @@ export default class SolidVoiceMemosSync extends Plugin {
       await this.save()
 
       const { created, updated } = result.counts
-      if (manual || created > 0) new Notice(`Solid Voice Memos: ${created} new, ${updated} updated.`)
+      if (justConnected) new Notice(created ? `Connected to Solid Voice Memos: ${created} new ${created === 1 ? "memo" : "memos"}.` : "Connected to Solid Voice Memos. Your memos are up to date.", 15_000)
+      else if (manual || created > 0) new Notice(`Solid Voice Memos: ${created} new, ${updated} updated.`)
     } catch (error) {
       if (error instanceof ApiError && error.signedOut) {
         await this.forgetToken()
@@ -286,7 +293,7 @@ class SettingsTab extends PluginSettingTab {
     if (key === "audio") this.refresh()
   }
 
-  private refresh() {
+  refresh() {
     if (requireApiVersion("1.13.0")) this.update()
     else this.display()
   }
@@ -305,7 +312,9 @@ class SettingsTab extends PluginSettingTab {
 
   private accountButtons(setting: Setting, refresh: () => void) {
     if (this.plugin.settings.token) {
-      if (this.plugin.syncsHere) setting.addButton((button) => button.setButtonText("Sync now").setCta().onClick(() => void this.plugin.sync(true)))
+      const here = this.plugin.syncsHere
+      setting.controlEl.createSpan({ cls: here ? "svm-connected" : "svm-standby", text: here ? "✓ Connected" : "Standing by" })
+      if (here) setting.addButton((button) => button.setButtonText("Sync now").setCta().onClick(() => void this.plugin.sync(true)))
       setting.addButton((button) => button.setButtonText("Disconnect").onClick(async () => {
         await this.plugin.disconnect()
         refresh()
