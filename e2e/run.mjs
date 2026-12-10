@@ -152,6 +152,35 @@ try {
   const withAudio = files("Solid Voice Memos").find((f) => f.endsWith("With audio.md"))
   check("the note plays it and keeps the web link", /!\[\[.*With audio\.m4a\]\]\n\[Open in Solid Voice Memos\]/.test(read(`Solid Voice Memos/${withAudio}`)))
 
+  // Set aside: a tag and a property, alongside the user's own
+  const giftPath = `Solid Voice Memos/${files("Solid Voice Memos").find((f) => f.endsWith("Gift list.md"))}`
+  await page.evaluate(async (p) => {
+    await app.fileManager.processFrontMatter(app.vault.getFileByPath(p), (fm) => { fm.tags = ["family"]; fm.mood = "happy" })
+  }, giftPath)
+  check("the user tags a note in Obsidian", await waitFor(() => /^ {2}- family$/m.test(read(giftPath))), read(giftPath))
+  Object.assign(fake.state.memos[0], { set_aside: true, set_aside_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+  await plugin(async (p) => p.sync(true))
+  const cachedTags = () => page.evaluate((p) => {
+    const cache = app.metadataCache.getCache(p)
+    return { tags: cache?.frontmatter?.tags ?? null, setAside: cache?.frontmatter?.svm_set_aside ?? null, mood: cache?.frontmatter?.mood ?? null }
+  }, giftPath)
+  check("a set-aside memo's note gets the set-aside tag and property", await waitFor(async () => {
+    const c = await cachedTags()
+    return JSON.stringify(c.tags) === JSON.stringify(["family", "set-aside"]) && c.setAside === true
+  }), JSON.stringify(await cachedTags()))
+  check("and keeps its transcript", /Words of memo 1\./.test(read(giftPath)))
+  check("and the user's own tags and properties", (await cachedTags()).mood === "happy")
+  const asideText = read(giftPath)
+  await plugin(async (p) => p.sync(true))
+  check("syncing again doesn't add the tag twice", read(giftPath) === asideText && read(giftPath).match(/set-aside/g).length === 1, read(giftPath))
+  Object.assign(fake.state.memos[0], { set_aside: false, set_aside_at: null, updated_at: new Date().toISOString() })
+  await plugin(async (p) => p.sync(true))
+  check("put back takes out the tag and the property", await waitFor(async () => {
+    const c = await cachedTags()
+    return JSON.stringify(c.tags) === JSON.stringify(["family"]) && c.setAside === null
+  }), JSON.stringify(await cachedTags()))
+  check("and the user's own tags and properties survive", (await cachedTags()).mood === "happy" && !/set.aside/.test(read(giftPath)), read(giftPath))
+
   // The settings screen
   await openSettings()
   const settingsText = await page.$eval(".vertical-tab-content", (e) => e.textContent)

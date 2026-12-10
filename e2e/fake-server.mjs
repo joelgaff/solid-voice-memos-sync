@@ -48,7 +48,7 @@ export function memo(overrides = {}) {
   const now = new Date().toISOString()
   return {
     id, client_uuid: `E2E-${id}`, source: "watch", recorded_at: "2026-12-08T16:18:42Z", created_at: now, updated_at: now,
-    duration: 17, title: `Memo ${id}`, discarded_at: null,
+    duration: 17, title: `Memo ${id}`, discarded_at: null, set_aside: false, set_aside_at: null,
     transcript: { status: "completed", body: `Words of memo ${id}.` },
     web_url: `https://svm.test/memos/${id}`, audio_url: `https://svm.test/memos/${id}/audio`, ...overrides,
   }
