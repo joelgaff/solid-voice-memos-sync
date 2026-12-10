@@ -101,3 +101,83 @@ test("memoIdIn reads the memo id from a note's frontmatter, and nowhere else", (
   assert.equal(memoIdIn("# A note\n\nsvm_id: not-frontmatter\n"), undefined)
   assert.equal(memoIdIn("---\ntags: x\n---\nsvm_id: below\n"), undefined)
 })
+
+// Set aside: a tag and a property, written from the server's value every time.
+const setAside = { ...memo, set_aside: true, set_aside_at: "2026-12-09T10:00:00Z" }
+const LA = { timeZone: "America/Los_Angeles" }
+const frontmatter = (note) => /^---\n([\s\S]*?)\n---\n/.exec(note)[1]
+
+test("renderNote tags a set-aside memo and marks it with a property", () => {
+  assert.equal(frontmatter(renderNote(setAside, LA)), `svm_id: 6362A066-BDE2-4B01-A613-2E19F868E18C
+recorded_at: 2026-12-08T08:18:42-08:00
+updated_at: 2026-12-08T08:21:05-08:00
+duration: 17s
+source: watch
+svm_set_aside: true
+tags:
+  - set-aside`)
+})
+
+test("renderNote writes neither for a memo that isn't set aside", () => {
+  const note = renderNote({ ...memo, set_aside: false }, LA)
+  assert.doesNotMatch(note, /set.aside/)
+  assert.doesNotMatch(note, /^tags:/m)
+})
+
+test("mergeNote adds the tag to the user's block list of tags, keeping theirs", () => {
+  const before = renderNote(memo, LA).replace("source: watch\n", "source: watch\ntags:\n  - family\n  - kids\nmood: happy\n")
+  const after = mergeNote(before, renderNote(setAside, LA))
+  assert.match(frontmatter(after), /^tags:\n {2}- family\n {2}- kids\n {2}- set-aside\nmood: happy$/m)
+  assert.match(frontmatter(after), /^svm_set_aside: true$/m)
+})
+
+test("mergeNote adds the tag to the user's inline list of tags", () => {
+  const before = renderNote(memo, LA).replace("source: watch\n", "source: watch\ntags: [family, kids]\n")
+  const after = mergeNote(before, renderNote(setAside, LA))
+  assert.match(frontmatter(after), /^tags: \[family, kids, set-aside\]$/m)
+})
+
+test("mergeNote adds the tag to a single tag the user typed", () => {
+  const before = renderNote(memo, LA).replace("source: watch\n", "source: watch\ntags: family\n")
+  const after = mergeNote(before, renderNote(setAside, LA))
+  assert.match(frontmatter(after), /^tags:\n {2}- family\n {2}- set-aside$/m)
+})
+
+test("mergeNote adds tags to a note that had none", () => {
+  const after = mergeNote(renderNote(memo, LA), renderNote(setAside, LA))
+  assert.equal(frontmatter(after), frontmatter(renderNote(setAside, LA)))
+})
+
+test("mergeNote doesn't add the tag twice, however the user wrote it", () => {
+  const once = mergeNote(renderNote(memo, LA), renderNote(setAside, LA))
+  assert.equal(mergeNote(once, renderNote(setAside, LA)), once)
+
+  const quoted = renderNote(memo, LA).replace("source: watch\n", "source: watch\ntags:\n  - \"#set-aside\"\n")
+  assert.equal((mergeNote(quoted, renderNote(setAside, LA)).match(/set-aside/g) ?? []).length, 1)
+})
+
+test("mergeNote puts back: takes out the tag and the property, keeping the user's tags", () => {
+  const block = renderNote(memo, LA).replace("source: watch\n", "source: watch\ntags:\n  - family\nmood: happy\n")
+  const blockAside = mergeNote(block, renderNote(setAside, LA))
+  assert.equal(mergeNote(blockAside, renderNote(memo, LA)), block)
+
+  const inline = renderNote(memo, LA).replace("source: watch\n", "source: watch\ntags: [family]\n")
+  const inlineAside = mergeNote(inline, renderNote(setAside, LA))
+  assert.equal(mergeNote(inlineAside, renderNote(memo, LA)), inline)
+})
+
+test("mergeNote puts back a note whose only tag was set-aside to no tags at all", () => {
+  const aside = mergeNote(renderNote(memo, LA), renderNote(setAside, LA))
+  assert.equal(mergeNote(aside, renderNote(memo, LA)), renderNote(memo, LA))
+})
+
+test("the server's value wins over edits in Obsidian", () => {
+  const edited = renderNote(setAside, LA).replace("svm_set_aside: true", "svm_set_aside: false").replace("  - set-aside\n", "")
+  const after = mergeNote(edited, renderNote(setAside, LA))
+  assert.match(frontmatter(after), /^svm_set_aside: true$/m)
+  assert.match(frontmatter(after), /^ {2}- set-aside$/m)
+
+  const added = renderNote(memo, LA).replace("source: watch\n", "source: watch\nsvm_set_aside: true\ntags: [set-aside, family]\n")
+  assert.match(frontmatter(mergeNote(added, renderNote(memo, LA))), /^tags: \[family\]$/m)
+  assert.doesNotMatch(mergeNote(added, renderNote(memo, LA)), /svm_set_aside/)
+})

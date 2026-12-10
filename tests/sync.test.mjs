@@ -185,3 +185,19 @@ test("a refused audio link stops the sync with the server's answer, and saves no
     (error) => error.signedOut === true)
   assert.equal(vault.store.size, 0)
 })
+
+test("a memo set aside after its note was written is tagged on the next sync, and untagged when put back", async () => {
+  const vault = fakeVault()
+  await run(vault, server([memo()]))
+  const path = "Solid Voice Memos/2026-12-08 Gift list.md"
+  vault.store.set(path, vault.store.get(path).replace("source: watch\n", "source: watch\ntags: [family]\n"))
+
+  await run(vault, server([memo({ set_aside: true, set_aside_at: "2026-12-08T17:00:00Z" })]), settings({ syncedIds: ["UUID-14"] }))
+  assert.match(vault.store.get(path), /^tags: \[family, set-aside\]$/m)
+  assert.match(vault.store.get(path), /^svm_set_aside: true$/m)
+  assert.match(vault.store.get(path), /Buy a guitar\./)
+
+  await run(vault, server([memo({ set_aside: false, set_aside_at: null })]), settings({ syncedIds: ["UUID-14"] }))
+  assert.match(vault.store.get(path), /^tags: \[family\]$/m)
+  assert.doesNotMatch(vault.store.get(path), /svm_set_aside/)
+})

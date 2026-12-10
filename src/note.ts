@@ -23,6 +23,8 @@ export interface Memo {
   source: string
   title: string | null
   discarded_at: string | null
+  // Set aside on the server: not the user's own thoughts. Older servers leave it out.
+  set_aside?: boolean
   transcript: { status: string; body: string | null } | null
   web_url: string
 }
@@ -38,6 +40,11 @@ export function memoIdIn(text: string): string | undefined {
   const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? ""
   return /^svm_id: *(\S+)/m.exec(frontmatter)?.[1]
 }
+
+// A set-aside memo's note gets this tag and this property. Both follow the
+// server every time the note is written; edits in Obsidian don't flow back.
+export const SET_ASIDE_TAG = "set-aside"
+export const SET_ASIDE_PROPERTY = "svm_set_aside"
 
 export const BLOCK_START = "<!-- solid-voice-memos:start -->"
 export const BLOCK_END = "<!-- solid-voice-memos:end -->"
@@ -58,7 +65,7 @@ recorded_at: ${recorded.iso}
 updated_at: ${updated.iso}
 duration: ${formatDuration(memo.duration)}
 source: ${memo.source}
----
+${memo.set_aside ? `${SET_ASIDE_PROPERTY}: true\ntags:\n  - ${SET_ASIDE_TAG}\n` : ""}---
 ${BLOCK_START}
 # ${title}
 
@@ -96,7 +103,7 @@ export function mergeNote(existing: string, fresh: string): string {
 
   const block = fresh.slice(fresh.indexOf(BLOCK_START), fresh.indexOf(BLOCK_END) + BLOCK_END.length)
   const merged = existing.slice(0, start) + block + existing.slice(end + BLOCK_END.length)
-  return mergeFrontmatter(merged, frontmatterFields(fresh))
+  return markSetAside(mergeFrontmatter(merged, frontmatterFields(fresh)), isSetAside(fresh))
 }
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/
@@ -105,8 +112,12 @@ function frontmatterLines(note: string): string[] | null {
   return note.match(FRONTMATTER)?.[1].split("\n") ?? null
 }
 
+// The plain one-line fields. Set aside is merged on its own, since tags are
+// shared with the user.
 function frontmatterFields(note: string): [string, string][] {
-  return (frontmatterLines(note) ?? []).map((line) => [line.slice(0, line.indexOf(":")), line])
+  return (frontmatterLines(note) ?? [])
+    .map((line): [string, string] => [line.slice(0, line.indexOf(":")), line])
+    .filter(([key]) => /^\w+$/.test(key) && key !== "tags" && key !== SET_ASIDE_PROPERTY)
 }
 
 function mergeFrontmatter(note: string, fields: [string, string][]): string {
@@ -118,4 +129,61 @@ function mergeFrontmatter(note: string, fields: [string, string][]): string {
     else lines.push(line)
   }
   return note.replace(FRONTMATTER, () => `---\n${lines.join("\n")}\n---\n`)
+}
+
+function isSetAside(note: string): boolean {
+  return (frontmatterLines(note) ?? []).includes(`${SET_ASIDE_PROPERTY}: true`)
+}
+
+// Adds or takes out only the set-aside tag and property. The user's other
+// tags stay, in the form they wrote them; a note left with no tags loses the
+// empty key.
+function markSetAside(note: string, on: boolean): string {
+  const lines = frontmatterLines(note)
+  if (!lines) return note
+
+  const property = lines.findIndex((l) => l.startsWith(`${SET_ASIDE_PROPERTY}:`))
+  if (on && property >= 0) lines[property] = `${SET_ASIDE_PROPERTY}: true`
+  else if (on) lines.push(`${SET_ASIDE_PROPERTY}: true`)
+  else if (property >= 0) lines.splice(property, 1)
+
+  setTag(lines, on)
+  return note.replace(FRONTMATTER, () => `---\n${lines.join("\n")}\n---\n`)
+}
+
+const isOurTag = (value: string) =>
+  value.trim().replace(/^(["'])(.*)\1$/, "$2").replace(/^#/, "").toLowerCase() === SET_ASIDE_TAG
+
+function setTag(lines: string[], on: boolean) {
+  const at = lines.findIndex((l) => /^tags:/.test(l))
+  if (at < 0) {
+    if (on) lines.push("tags:", `  - ${SET_ASIDE_TAG}`)
+    return
+  }
+
+  const value = lines[at].slice("tags:".length).trim()
+  if (value === "") {
+    // A block list: "tags:" then "  - family" lines.
+    let end = at + 1
+    while (end < lines.length && /^\s*-(\s|$)/.test(lines[end])) end++
+    const items = lines.slice(at + 1, end)
+    const ours = items.filter((l) => isOurTag(l.replace(/^\s*-\s*/, "")))
+    if (on && ours.length === 0) {
+      lines.splice(end, 0, `${/^\s*/.exec(items[0] ?? "  ")![0]}- ${SET_ASIDE_TAG}`)
+    } else if (!on && ours.length > 0) {
+      const kept = items.filter((l) => !ours.includes(l))
+      lines.splice(at, end - at, ...(kept.length ? ["tags:", ...kept] : []))
+    }
+    return
+  }
+
+  // An inline list, "tags: [family, kids]", or what the user typed, "tags: family".
+  const inline = /^\[(.*)\]$/.exec(value)
+  const items = (inline ? inline[1].split(",") : value.split(/[,\s]+/)).map((t) => t.trim()).filter(Boolean)
+  const has = items.some(isOurTag)
+  if (on === has) return
+
+  const tags = on ? [...items, SET_ASIDE_TAG] : items.filter((t) => !isOurTag(t))
+  const replacement = tags.length === 0 ? [] : inline ? [`tags: [${tags.join(", ")}]`] : ["tags:", ...tags.map((t) => `  - ${t}`)]
+  lines.splice(at, 1, ...replacement)
 }
