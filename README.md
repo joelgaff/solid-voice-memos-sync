@@ -105,10 +105,9 @@ Memos, and the plugin disconnects on its next sync.
 
 ## Source and license
 
-This plugin is not open source. Its code is published here so you can see
-what it does, under an all-rights-reserved license: you may install and use
-it with your own Solid Voice Memos account, but not copy, modify or
-redistribute it. See [LICENSE](LICENSE).
+The [O'Saasy License](https://osaasy.dev): MIT, except that it can't be used
+to run a competing hosted service. See [LICENSE](LICENSE). Contributions are welcome: see
+[CONTRIBUTING](CONTRIBUTING.md).
 
 ## Help
 

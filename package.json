@@ -1,6 +1,6 @@
 {
   "name": "solid-voice-memos-sync",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Solid Voice Memos recordings and transcripts as Obsidian notes.",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "e2e": "node build.mjs && node e2e/run.mjs",
     "screenshots": "node build.mjs && node e2e/screenshots.mjs"
   },
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
