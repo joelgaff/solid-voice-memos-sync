@@ -112,6 +112,10 @@ function frontmatterLines(note: string): string[] | null {
   return note.match(FRONTMATTER)?.[1].split("\n") ?? null
 }
 
+function withFrontmatter(note: string, lines: string[]): string {
+  return note.replace(FRONTMATTER, () => `---\n${lines.join("\n")}\n---\n`)
+}
+
 // The plain one-line fields. Set aside is merged on its own, since tags are
 // shared with the user.
 function frontmatterFields(note: string): [string, string][] {
@@ -128,7 +132,7 @@ function mergeFrontmatter(note: string, fields: [string, string][]): string {
     if (i >= 0) lines[i] = line
     else lines.push(line)
   }
-  return note.replace(FRONTMATTER, () => `---\n${lines.join("\n")}\n---\n`)
+  return withFrontmatter(note, lines)
 }
 
 function isSetAside(note: string): boolean {
@@ -143,12 +147,11 @@ function markSetAside(note: string, on: boolean): string {
   if (!lines) return note
 
   const property = lines.findIndex((l) => l.startsWith(`${SET_ASIDE_PROPERTY}:`))
-  if (on && property >= 0) lines[property] = `${SET_ASIDE_PROPERTY}: true`
+  if (property >= 0) lines.splice(property, 1, ...(on ? [`${SET_ASIDE_PROPERTY}: true`] : []))
   else if (on) lines.push(`${SET_ASIDE_PROPERTY}: true`)
-  else if (property >= 0) lines.splice(property, 1)
 
   setTag(lines, on)
-  return note.replace(FRONTMATTER, () => `---\n${lines.join("\n")}\n---\n`)
+  return withFrontmatter(note, lines)
 }
 
 const isOurTag = (value: string) =>
