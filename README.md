@@ -5,9 +5,10 @@ your vault: one note per memo, with its title, date, transcript and a way to
 listen. New memos arrive on their own every few minutes while Obsidian is
 open.
 
+![A memo's note in Obsidian: its title, date, transcript and a link to listen, in the Solid Voice Memos folder](images/note.png)
+
 ## Turn it on in one place only
 
-> [!IMPORTANT]
 > **Sync memos on one device only.** If your vault syncs between devices,
 > through Obsidian Sync, iCloud, Syncthing, LiveSync or anything else, your
 > memo notes reach the other devices on their own. Two devices syncing memos
@@ -40,6 +41,8 @@ The plugin helps you keep to this:
    the **Solid Voice Memos** folder.
 
 ## Settings
+
+![The plugin's settings: account, sync on this device, folder, audio and how often it syncs](images/settings.png)
 
 - **Folder:** where new memo notes go. Notes you move elsewhere keep syncing.
 - **Download audio:**
