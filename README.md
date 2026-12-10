@@ -60,12 +60,19 @@ The plugin helps you keep to this:
 ## What it writes
 
 Each memo note has frontmatter (`svm_id`, `recorded_at`, `updated_at`,
-`duration`, `source`) and a block between
+`duration`, `source`, and for a set-aside memo `svm_set_aside` and the
+`set-aside` tag) and a block between
 `<!-- solid-voice-memos:start -->` and `<!-- solid-voice-memos:end -->`
 holding the title, date, transcript and the player or link.
 
 - The plugin only ever changes that block and its own frontmatter keys. Add
   your own notes, tags and frontmatter anywhere else and they stay.
+- A memo you set aside in Solid Voice Memos (a conversation, the kids
+  singing, anything that isn't your own thoughts) keeps its note, transcript
+  and audio. The note also gets the tag `set-aside` and the property
+  `svm_set_aside: true`. Putting the memo back takes both out. They follow
+  Solid Voice Memos each time the note is written, so set aside or put back
+  there, not by editing the note. Your other tags stay as they are.
 - A note you delete stays deleted. A memo you move to the trash in Solid Voice
   Memos leaves its note alone.
 - A memo whose title arrives after its note was made has its note renamed
