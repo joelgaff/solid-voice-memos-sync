@@ -1,4 +1,4 @@
-import { App, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, normalizePath, requestUrl, requireApiVersion, type SettingDefinitionItem } from "obsidian"
+import { App, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, normalizePath, requestUrl, type SettingDefinitionItem } from "obsidian"
 import type { Request } from "./api.ts"
 import { ApiError, revokeToken } from "./api.ts"
 import { DEFAULT_SETTINGS, acceptConnection, connectUrl, serverFor, withAudio, type AudioChoice, type Settings } from "./settings.ts"
@@ -262,7 +262,7 @@ class SettingsTab extends PluginSettingTab {
     this.plugin = plugin
   }
 
-  // Obsidian 1.13+: declarative, so the settings show up in settings search.
+  // Declarative, so the settings show up in settings search.
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [
       { name: "Account", desc: accountDesc(this.plugin), render: (setting) => this.accountButtons(setting, () => this.refresh()) },
@@ -294,8 +294,7 @@ class SettingsTab extends PluginSettingTab {
   }
 
   refresh() {
-    if (requireApiVersion("1.13.0")) this.update()
-    else this.display()
+    this.update()
   }
 
   private async apply(key: string, value: unknown): Promise<void> {
@@ -322,39 +321,5 @@ class SettingsTab extends PluginSettingTab {
     } else {
       setting.addButton((button) => button.setButtonText("Connect").setCta().onClick(() => void this.plugin.connect()))
     }
-  }
-
-  // Obsidian before 1.13.
-  display(): void {
-    const { containerEl } = this
-    const settings = this.plugin.settings
-    containerEl.empty()
-
-    this.accountButtons(new Setting(containerEl).setName("Account").setDesc(accountDesc(this.plugin)), () => this.display())
-    if (settings.token) {
-      new Setting(containerEl).setName("Sync on this device").setDesc(TEXT.syncHere)
-        .addToggle((toggle) => toggle.setValue(this.plugin.syncsHere)
-          .onChange(async (value) => {
-            await this.plugin.setSyncHere(value)
-            this.display()
-          }))
-    }
-    new Setting(containerEl).setName("Folder").setDesc(TEXT.folder)
-      .addText((text) => text.setPlaceholder(DEFAULT_SETTINGS.folder).setValue(settings.folder)
-        .onChange((value) => void this.apply("folder", value)))
-    new Setting(containerEl).setName("Download audio").setDesc(TEXT.audio)
-      .addDropdown((dropdown) => dropdown.addOptions(AUDIO_CHOICES).setValue(settings.audio)
-        .onChange(async (value) => {
-          await this.apply("audio", value)
-          this.display()
-        }))
-    if (settings.audio !== "off") {
-      new Setting(containerEl).setName("Audio folder")
-        .addText((text) => text.setPlaceholder(DEFAULT_SETTINGS.audioFolder).setValue(settings.audioFolder)
-          .onChange((value) => void this.apply("audioFolder", value)))
-    }
-    new Setting(containerEl).setName("Sync every").setDesc(TEXT.interval)
-      .addDropdown((dropdown) => dropdown.addOptions(INTERVALS).setValue(String(settings.intervalMinutes))
-        .onChange((value) => void this.apply("intervalMinutes", value)))
   }
 }

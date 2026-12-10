@@ -30,7 +30,7 @@ The plugin helps you keep to this:
 
 - **A Solid Voice Memos account.** Solid Voice Memos needs a subscription
   after its free trial. This plugin itself is free.
-- Obsidian 1.8.7 or later, on a computer, iPhone, iPad or Android.
+- Obsidian 1.13 or later, on a computer, iPhone, iPad or Android.
 
 ## Setting up
 
