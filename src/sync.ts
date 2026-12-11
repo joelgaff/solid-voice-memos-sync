@@ -95,7 +95,7 @@ export async function runSync(options: {
     if (vault.exists(path)) return path
     if (settings.audio === "new" && Date.parse(memo.created_at) < Date.parse(settings.audioSince ?? "")) return undefined
 
-    const link = await audioLink(connection, memo.id)
+    const link = await audioLink(connection, memo.client_uuid)
     await vault.ensureFolder(audioFolder)
     await vault.writeBinary(path, await download(link))
     return path

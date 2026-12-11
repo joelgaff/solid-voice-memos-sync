@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { fetchChanges, revokeToken, ApiError } from "../src/api.ts"
+import { fetchChanges, revokeToken, audioLink, ApiError } from "../src/api.ts"
 
 function fakeServer(pages) {
   const calls = []
@@ -54,4 +54,12 @@ test("revokeToken counts a token the server already refuses as ended, and report
   assert.equal(await revokeToken({ server: "https://svm.test", token: "tok", request: answering(401) }), true)
   assert.equal(await revokeToken({ server: "https://svm.test", token: "tok", request: answering(500) }), false)
   assert.equal(await revokeToken({ server: "https://svm.test", token: "tok", request: offline }), false)
+})
+
+test("audioLink asks for a memo's audio by its address, never its number", async () => {
+  const { request, calls } = fakeServer([{ url: "https://r2.test/signed" }])
+  const url = await audioLink({ server: "https://svm.test", token: "tok", request }, "6F1C2A9E-0000-4000-8000-000000000001")
+
+  assert.equal(url, "https://r2.test/signed")
+  assert.equal(calls[0].url, "https://svm.test/memos/6f1c2a9e000040008000000000000001/audio.json")
 })

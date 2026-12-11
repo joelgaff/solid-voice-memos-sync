@@ -66,9 +66,14 @@ export async function revokeToken(connection: Connection): Promise<boolean> {
   }
 }
 
+// A memo's address on the server: its UUID, lowercase and without dashes.
+export function memoAddress(clientUuid: string): string {
+  return clientUuid.toLowerCase().replaceAll("-", "")
+}
+
 // A short-lived storage link for a memo's audio, to fetch without the token.
-export async function audioLink(connection: Connection, memoId: number): Promise<string> {
-  const response = await call(connection, `/memos/${memoId}/audio.json`)
+export async function audioLink(connection: Connection, clientUuid: string): Promise<string> {
+  const response = await call(connection, `/memos/${memoAddress(clientUuid)}/audio.json`)
   if (response.status !== 200) throw new ApiError(response.status)
   return (response.json as { url: string }).url
 }
