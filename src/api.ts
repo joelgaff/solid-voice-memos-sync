@@ -21,6 +21,8 @@ function call(connection: Connection, path: string, method?: string) {
 interface Page {
   memos: Memo[]
   synced_at: string
+  // The account's time zone; servers before December 2026 don't send it.
+  time_zone?: string
   next: { updated_since: string; after_id: number; limit: number } | null
 }
 
@@ -40,6 +42,7 @@ export class ApiError extends Error {
 export async function fetchChanges(options: Connection & { since: string | null }) {
   const memos: Memo[] = []
   let syncedAt: string | null = null
+  let timeZone: string | null = null
   let query: Record<string, string> = options.since ? { updated_since: options.since } : {}
 
   for (;;) {
@@ -49,8 +52,9 @@ export async function fetchChanges(options: Connection & { since: string | null 
 
     const page = response.json as Page
     syncedAt ??= page.synced_at
+    timeZone ??= page.time_zone ?? null
     memos.push(...page.memos)
-    if (!page.next) return { memos, syncedAt }
+    if (!page.next) return { memos, syncedAt, timeZone }
     query = { updated_since: page.next.updated_since, after_id: String(page.next.after_id), limit: String(page.next.limit) }
   }
 }

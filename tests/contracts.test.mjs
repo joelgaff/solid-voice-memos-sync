@@ -18,6 +18,7 @@ test("the server's sync page becomes notes", { skip }, async () => {
   const { memos, syncedAt } = await fetchChanges({ server: "https://svm.test", token: "tok", since: null, request })
 
   assert.equal(syncedAt, page.synced_at)
+  assert.equal(typeof page.time_zone, "string", "the feed says the account's time zone")
   const memo = memos[0]
   const note = renderNote(memo, { timeZone: "America/Los_Angeles" })
   assert.equal(memoIdIn(note), memo.client_uuid, "notes are keyed by the memo's UUID")

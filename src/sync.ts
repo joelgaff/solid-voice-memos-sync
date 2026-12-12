@@ -27,10 +27,13 @@ export async function runSync(options: {
   timeZone: string
   now: Date
 }) {
-  const { settings, vault, request, download, timeZone, now } = options
+  const { settings, vault, request, download, now } = options
   const connection: Connection = { server: serverFor(settings), token: settings.token, request }
   const fresh = !settings.syncedAt || now.getTime() - Date.parse(settings.syncedAt) > FULL_RESYNC_AFTER_MS
   const changes = await fetchChanges({ ...connection, since: fresh ? null : settings.syncedAt })
+  // Notes are dated in the account's days, as in the app; the computer's own
+  // time zone only when the server doesn't say.
+  const timeZone = changes.timeZone ?? options.timeZone
 
   const folder = normalizeFolder(settings.folder)
   const audioFolder = normalizeFolder(settings.audioFolder)

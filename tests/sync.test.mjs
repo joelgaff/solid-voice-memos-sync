@@ -37,12 +37,12 @@ function fakeVault(files = {}) {
   }
 }
 
-function server(memos, audio = {}) {
+function server(memos, audio = {}, page = {}) {
   const calls = []
   const request = async ({ url, headers }) => {
     calls.push({ url, headers })
     if (url.endsWith("/audio.json")) return { status: 200, json: { url: "https://r2.test/signed", filename: "x.m4a" } }
-    return { status: 200, json: { memos, synced_at: "2026-12-08T18:00:00.000000Z", next: null } }
+    return { status: 200, json: { memos, synced_at: "2026-12-08T18:00:00.000000Z", next: null, ...page } }
   }
   const download = async (url, headers) => { calls.push({ url, headers }); return audio[url] ?? new ArrayBuffer(4) }
   return { request, download, calls }
@@ -200,4 +200,18 @@ test("a memo set aside after its note was written is tagged on the next sync, an
   await run(vault, server([memo({ set_aside: false, set_aside_at: null })]), settings({ syncedIds: ["UUID-14"] }))
   assert.match(vault.store.get(path), /^tags: \[family\]$/m)
   assert.doesNotMatch(vault.store.get(path), /svm_set_aside/)
+})
+
+test("notes are dated in the account's time zone when the server says it, not the computer's", async () => {
+  const vault = fakeVault()
+  await run(vault, server([memo()], {}, { time_zone: "Asia/Tokyo" }))
+
+  assert.ok(vault.store.has("Solid Voice Memos/2026-12-09 Gift list.md"), [...vault.store.keys()].join(", "))
+})
+
+test("a server that doesn't say a time zone leaves the computer's", async () => {
+  const vault = fakeVault()
+  await run(vault, server([memo()]))
+
+  assert.ok(vault.store.has("Solid Voice Memos/2026-12-08 Gift list.md"))
 })
